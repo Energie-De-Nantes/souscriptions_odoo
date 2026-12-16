@@ -9,7 +9,7 @@ lendemain."""
 from datetime import date
 from unittest.mock import patch
 
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import tagged
 from odoo.tools import mute_logger
 from psycopg2 import OperationalError
@@ -94,6 +94,19 @@ class TestCampagneFacturer(SouscriptionsTestCase):
         self.assertTrue(self.etape.en_cours)
         self.assertEqual(self.etape.demande_par_id, self.env.user)
         self.assertFalse(periode.facture_id)
+
+    def test_sans_droit_de_facturer_le_clic_refuse(self):
+        accueil = self.env['res.users'].create(
+            {
+                'name': 'Accueil',
+                'login': 'accueil-407',
+                'group_ids': [(4, self.env.ref('souscriptions_odoo.group_souscriptions_user').id)],
+            }
+        )
+        self._ouvrir_les_portes()
+        with self.assertRaises(AccessError):
+            self.campagne.with_user(accueil).action_facturer()
+        self.assertFalse(self.etape.en_cours)
 
     # --- Le travail de fond ---
 

@@ -1347,6 +1347,8 @@ class SouscriptionCampagneEtape(models.Model):
 
     def _demander_passage(self):
         self.ensure_one()
+        # Sans droit de facturer, chaque contrat échouerait : le dire tout de suite.
+        self.env['account.move'].check_access('create')
         self.write({'en_cours': True, 'demande_par_id': self.env.user.id})
         self.env.ref('souscriptions_odoo.ir_cron_travail_campagne')._trigger()
 

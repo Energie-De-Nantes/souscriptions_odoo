@@ -6,8 +6,10 @@ Période : c'est un en-cours (`facture_id` NULL = file « à refacturer ») que 
 première facture qui passe rassemble, puis flague (`facture_id`).
 """
 
+import ast
 from datetime import date
 
+from odoo.tests import Form
 from odoo.tests.common import TransactionCase, tagged
 from odoo.tools import mute_logger
 from psycopg2 import IntegrityError
@@ -209,12 +211,15 @@ class TestRefacturation(SouscriptionsTestCase):
             {'name': 'TVA geste 20%', 'amount': 20.0, 'amount_type': 'percent', 'type_tax_use': 'sale'}
         )
         produit.taxes_id = tva
-        gestes = self.env['souscription.refacturation'].create(
-            [
-                {'souscription_id': self.souscription_base.id, 'nature': 'geste', 'libelle': libelle, 'prix': prix}
-                for libelle, prix in (('Panne de compteur', -10.0), ('Erreur de facturation', -5.0))
-            ]
-        )
+        gestes = self.env['souscription.refacturation']
+        contexte = ast.literal_eval(self.env.ref('souscriptions_odoo.action_souscription_refacturation').context)
+        for libelle, prix in (('Panne de compteur', -10.0), ('Erreur de facturation', -5.0)):
+            with Form(self.env['souscription.refacturation'].with_context(**contexte)) as formulaire:
+                formulaire.souscription_id = self.souscription_base
+                formulaire.libelle = libelle
+                formulaire.prix = prix
+            gestes += formulaire.record
+        self.assertEqual(set(gestes.mapped('nature')), {'geste'}, "nature par défaut à l'écran")
         self._presta(self.souscription_base, reference='F15-ET-GESTE')
         periode = self.create_test_periode(self.souscription_base, provision_base_kwh=100.0)
 

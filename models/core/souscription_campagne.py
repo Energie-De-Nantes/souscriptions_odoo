@@ -573,7 +573,6 @@ class SouscriptionCampagneFacturation(models.Model):
             [
                 ('souscription_id', '=', souscription.id),
                 ('mois', '=', self.mois),
-                ('type_periode', '=', 'mensuelle'),
             ],
             limit=1,
         )
@@ -1342,8 +1341,7 @@ class SouscriptionCampagneEtape(models.Model):
     valide_le = fields.Datetime(string='Validé le', readonly=True)
 
     # Intention posée AVANT le travail, jamais un accompli posé après (#326,
-    # ADR 0035 amendant ADR 0025) — renommé depuis `lance` (migration
-    # `migrations/19.0.1.19.0`). Pour une étape 'action' restante (sync F15,
+    # ADR 0035 amendant ADR 0025). Pour une étape 'action' restante (sync F15,
     # pull sorties C15...) qui tire tout d'un coup, sans backlog mensuel
     # dérivable (ADR 0009 §2), « demandée » reste équivalent à « faite »
     # (posé par action_executer, jamais saisi à la main — cf. _compute_fait).
@@ -1490,7 +1488,7 @@ class SouscriptionCampagneEtape(models.Model):
             'name': ETAPES_CAMPAGNE.get(self.code, {}).get('label', self.code),
             'res_model': 'souscription.periode',
             'view_mode': 'list,form',
-            'domain': [('mois', '=', self.campagne_id.mois), ('type_periode', '=', 'mensuelle')],
+            'domain': [('mois', '=', self.campagne_id.mois)],
         }
 
     def _drill_down_ecran_refacturations(self):

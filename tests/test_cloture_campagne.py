@@ -116,7 +116,6 @@ class TestPeriodeClotureAuReel(SouscriptionsTestCase):
                 'souscription_id': souscription.id,
                 'date_debut': date(2024, 6, 1),
                 'date_fin': date(2024, 7, 1),
-                'type_periode': 'mensuelle',
             }
         )
         self.assertFalse(periode._est_periode_cloture(), 'pas de date_fin sur la souscription')
@@ -138,7 +137,6 @@ class TestPeriodeClotureAuReel(SouscriptionsTestCase):
                 'souscription_id': souscription.id,
                 'date_debut': date(2024, 3, 1),
                 'date_fin': date(2024, 4, 1),
-                'type_periode': 'mensuelle',
                 'energie_base_kwh': 250.0,
             }
         )
@@ -226,7 +224,6 @@ class TestRegulariserClotures(SouscriptionsTestCase):
             'souscription_id': souscription.id,
             'date_debut': debut,
             'date_fin': fin,
-            'type_periode': 'mensuelle',
             'provision_base_kwh': 200.0,
             'energie_base_kwh': 200.0,
             'qualite': 'réelle',
@@ -307,7 +304,6 @@ class TestRegulariserClotures(SouscriptionsTestCase):
                 'souscription_id': souscription.id,
                 'date_debut': date(2024, 6, 1),
                 'date_fin': date(2024, 7, 1),
-                'type_periode': 'mensuelle',
                 'qualite': 'réelle',
                 'statut_communication': 'communicante',
                 'energie_base_kwh': 200.0,

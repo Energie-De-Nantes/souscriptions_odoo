@@ -123,8 +123,7 @@ TEST_TAGS=mon_tag ./scripts/run-tests.sh  # une sélection
 ```
 
 Le script démarre PostgreSQL, installe le module, lance la suite, nettoie les conteneurs
-et renvoie le bon code de sortie. Détails (commande manuelle, CI, dépannage) :
-[tests/README.md](tests/README.md). La même suite tourne en CI à chaque push (badge en
+et renvoie le bon code de sortie. La même suite tourne en CI à chaque push (badge en
 haut).
 
 ## Structure du projet
@@ -155,7 +154,6 @@ souscriptions_odoo/
 | [COOKBOOK.md](COOKBOOK.md) | Les routines du dépôt : lancer l'instance, tester, inspecter les données |
 | [docs/adr/](docs/adr/) | Les décisions d'architecture (ADR) |
 | [docs/deploiement-inalterabilite.md](docs/deploiement-inalterabilite.md) | Le geste à faire sur chaque base en production : sécuriser les factures émises avec le hash de séquence |
-| [AUDIT_REFONTE.md](AUDIT_REFONTE.md) | L'audit qui a guidé la refonte Odoo 19 |
 
 ## Compatibilité et dépendances
 

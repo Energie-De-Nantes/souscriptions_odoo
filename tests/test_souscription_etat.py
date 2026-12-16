@@ -306,7 +306,6 @@ class TestEtatEnAttenteCloture(SouscriptionsTestCase):
             'souscription_id': souscription.id,
             'date_debut': date_debut,
             'date_fin': date_fin,
-            'type_periode': 'mensuelle',
         }
         vals.update(overrides)
         return self.env['souscription.periode'].create(vals)

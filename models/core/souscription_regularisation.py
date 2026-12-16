@@ -159,9 +159,7 @@ class SouscriptionRegularisation(models.Model):
         souscription = self.souscription_id
         self.ligne_ids.unlink()
 
-        facturees = souscription.periode_ids.filtered(
-            lambda p: p.type_periode == 'mensuelle' and (p.facture_id or p.facture_legacy_ref)
-        )
+        facturees = souscription.periode_ids.filtered(lambda p: p.facture_id or p.facture_legacy_ref)
         if not facturees:
             self.write(
                 {'signalements': False, 'date_debut': False, 'date_fin': False, 'periode_couverte_ids': [(5, 0, 0)]}
@@ -197,7 +195,7 @@ class SouscriptionRegularisation(models.Model):
         Service = self.env['souscription.pull.meta.periodes.service']
         fraiches = set()
         for mois in sorted(set(facturees.mapped('mois'))):
-            _creees, _rafraichies, _inchangees, conservees, _erreurs = Service.refresh(souscription, mois, mois)
+            _creees, _rafraichies, _inchangees, conservees, _erreurs = Service.refresh(souscription, mois)
             if not conservees:
                 fraiches.add(mois)
 
@@ -464,7 +462,7 @@ class SouscriptionRegularisation(models.Model):
         periode_cloture = souscription._periode_cloture()
         if not periode_cloture or periode_cloture not in self.periode_couverte_ids:
             return
-        mois = souscription.periode_ids.filtered(lambda p: p.type_periode == 'mensuelle')
+        mois = souscription.periode_ids
         mois.write({'legacy_regularisee': True})
 
     def releve_colonnes(self):

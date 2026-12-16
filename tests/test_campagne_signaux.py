@@ -334,11 +334,9 @@ class TestCampagneSignauxDerives(SouscriptionsTestCase):
 
     def test_drill_down_verif_periodes_ouvre_les_periodes_mensuelles_du_mois(self):
         """#336 : la porte « Vérif périodes » ouvre les périodes du modèle
-        souscription.periode, filtrées (mois de la campagne, mensuelle) — pas
-        le fallback « souscriptions facturables ». Une période d'un autre
-        mois n'apparaît pas (ADR 0031 : une régularisation ne produit aucune
-        souscription.periode, le filtre type_periode='mensuelle' est la garde
-        explicite demandée par le ticket)."""
+        souscription.periode, filtrées sur le mois de la campagne — pas le
+        fallback « souscriptions facturables ». Une période d'un autre mois
+        n'apparaît pas."""
         p1 = self._periode(self.souscription_base)
         p2 = self._periode(self.souscription_hphc)
         autre_mois = self.create_test_periode(
@@ -349,7 +347,6 @@ class TestCampagneSignauxDerives(SouscriptionsTestCase):
 
         self.assertEqual(action['res_model'], 'souscription.periode')
         self.assertIn(('mois', '=', self.MOIS), action['domain'])
-        self.assertIn(('type_periode', '=', 'mensuelle'), action['domain'])
         trouvees = self.env['souscription.periode'].search(action['domain'])
         self.assertEqual(set(trouvees.ids), {p1.id, p2.id})
         self.assertNotIn(autre_mois.id, trouvees.ids)

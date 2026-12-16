@@ -12,9 +12,9 @@ convention, mets à jour ce fichier dans la foulée.
 
 ## Structure (conventions Odoo)
 - `__manifest__.py` : tenir `data` à jour pour CHAQUE nouveau fichier XML/CSV ; version `20.0.x.y.z`.
-- `models/` (Python) · `views/` (XML) · `security/ir.access.csv` (OBLIGATOIRE pour tout nouveau modèle) · `data/` · `demo/` · `migrations/`.
+- `models/` (Python) · `views/` (XML) · `security/ir.access.csv` (OBLIGATOIRE pour tout nouveau modèle) · `data/` · `demo/`.
 - Pas de logique métier dans les vues. Étendre via `_inherit`, pas réécrire.
-- Nouveau champ stocké → prévoir une migration dans `migrations/`.
+- Module **installé**, pas encore mis à jour en production : pas de script de migration avant la bascule. Ensuite, nouveau champ stocké → `migrations/20.0.x.y.z/`.
 
 ## Skills vs MCP (le seuil — cf. recherche)
 - Ce module est **greenfield (tu en possèdes la structure)** → les **skills statiques + ce fichier suffisent**. Pas de MCP.

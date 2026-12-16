@@ -74,7 +74,6 @@ class TestRegularisationCandidats(SouscriptionsTestCase):
             'souscription_id': souscription.id,
             'date_debut': debut,
             'date_fin': fin,
-            'type_periode': 'mensuelle',
             'provision_base_kwh': 200.0,
             'energie_base_kwh': 200.0,
             'qualite': 'réelle',

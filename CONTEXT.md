@@ -101,8 +101,8 @@ est un brouillon facturable, pas une copie figée d'electricore).
 Une *Période* backfillée par la migration (#107, ADR 0023 décision 3) pour un mois non
 régularisé d'un contrat *lissé*, dont la facture vit dans l'ancien système (Odoo 17) : le champ
 `facture_legacy_ref` la marque, **aucun** `account.move` n'est créé ici (pas de move fictif, ADR
-0004 — `facture_id` reste dérivé de `move_ids` et donc vide). Elle reste `type_periode='mensuelle'`
-— même périmètre qu'une Période facturée normale (régularisation #20). Une facture legacy est déjà
+0004 — `facture_id` reste dérivé de `move_ids` et donc vide). Elle reste
+dans le même périmètre qu'une Période facturée normale (régularisation #20). Une facture legacy est déjà
 **créée et émise** dans l'ancien système : la Période d'ouverture est donc **terminale** — statut
 `émise` — dans le **statut de facturation** dérivé par la *Campagne* (à tirer → à facturer →
 facturée → émise, cf. *Campagne de facturation*), exclue des deux reste-à-faire (créer, émettre)

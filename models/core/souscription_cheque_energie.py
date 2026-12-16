@@ -186,9 +186,8 @@ class SouscriptionChequeEnergie(models.Model):
         volée* depuis `action_valider()` (auto-réparation si l'install ne
         l'a pas posée).
 
-        Appelée par le shim `hooks.setup_cheque_energie_compta(env)` — le
-        manifeste (`post_init_hook`) et la migration `19.0.1.8.0` l'appellent
-        par ce nom, ils ne bougent pas.
+        Appelée à l'installation par `hooks.setup_cheque_energie_compta(env)`
+        (`post_init_hook` du manifeste).
 
         Idempotent : recherche par code avant de créer, et le correctif de
         `payment_account_id` ne réécrit que si nécessaire — rejouable sans
@@ -198,8 +197,7 @@ class SouscriptionChequeEnergie(models.Model):
 
         # ponytail : classe 4 générique (« autres comptes débiteurs »), pas
         # un code PCG spécifique État (44x) — paramétrage à préciser par la
-        # compta, au même niveau que la neutralisation des produits 331/332
-        # (cf. migrations/19.0.1.8.0/post-migrate.py). `asset_receivable`
+        # compta. `asset_receivable`
         # (et non `asset_current`) est requis : c'est ce qui rend le compte
         # `reconcile` et compatible avec `_get_valid_payment_account_types()`
         # côté `account.payment` (ADR 0026 §2).

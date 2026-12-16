@@ -8,9 +8,8 @@ Période, ADR 0002), liée à une facture **legacy** (prod Odoo 17, hors du
 système) plutôt qu'à un `account.move` du nouveau système (`facture_id` reste
 dérivé de `move_ids`, ADR 0004 — pas de move fictif).
 
-Rien ne doit l'exclure du périmètre de la future régularisation (#20) : elle
-reste `type_periode='mensuelle'`, elle sied dans le même domaine qu'une
-Période facturée normale.
+Rien ne doit l'exclure du périmètre de la régularisation (#20) : elle sied dans
+le même domaine qu'une Période facturée normale.
 """
 
 from datetime import date
@@ -28,7 +27,6 @@ class TestPeriodeOuverture(SouscriptionsTestCase):
             'souscription_id': souscription.id,
             'date_debut': date(2023, 6, 1),
             'date_fin': date(2023, 7, 1),
-            'type_periode': 'mensuelle',
             'facture_legacy_ref': 'FACT-PROD-2023-0456',
         }
         base.update(vals)
@@ -89,8 +87,7 @@ class TestPeriodeOuverture(SouscriptionsTestCase):
         self.assertIn('facture_legacy_ref', list_view['arch'])
 
     def test_expose_memes_donnees_qu_une_periode_facturee_normale(self):
-        """AC4 : une Période d'ouverture reste `type_periode='mensuelle'` —
-        rien ne l'exclut d'un domaine plausible de la future régularisation
+        """AC4 : rien ne l'exclut d'un domaine plausible de la future régularisation
         (#20) : périodes mensuelles lissées de la souscription, mêmes champs
         (snapshot, jours, écart) qu'une Période facturée normale."""
         sous = self.souscription_hphc
@@ -99,7 +96,6 @@ class TestPeriodeOuverture(SouscriptionsTestCase):
         perimetre = self.env['souscription.periode'].search(
             [
                 ('souscription_id', '=', sous.id),
-                ('type_periode', '=', 'mensuelle'),
                 ('lisse_periode', '=', True),
             ]
         )

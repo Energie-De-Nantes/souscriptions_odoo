@@ -68,7 +68,6 @@
                             <field name="mois_annee"/>
                             <field name="mois"/>
                             <field name="jours"/>
-                            <field name="type_periode"/>
                             <field name="ref_situation_contractuelle"/>
                         </group>
                         <group string="Contrat (historisé)">
@@ -85,7 +84,6 @@
                             <field name="lisse_periode"/>
                             <field name="tarif_solidaire_periode"/>
                             <field name="regime_prix_periode"/>
-                            <field name="provision_mensuelle_kwh_periode"/>
                             <field name="coeff_pro_periode"/>
                         </group>
                     </group>

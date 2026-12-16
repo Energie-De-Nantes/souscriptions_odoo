@@ -426,7 +426,6 @@ class TestRaccordementWorkflow(SouscriptionsTestMixin, TransactionCase):
                 'souscription_id': souscription.id,
                 'date_debut': date(2024, 1, 1),
                 'date_fin': date(2024, 1, 31),
-                'type_periode': 'mensuelle',
             }
         )
 

@@ -128,16 +128,6 @@ class SouscriptionPeriode(models.Model):
         'distincte de la puissance souscrite (paramètre contractuel snapshotté).',
     )
 
-    # Métadonnées période. La Période est **purement mensuelle** (ADR 0030
-    # décision 3, #239) : `regularisation`/`ajustement` n'ont jamais porté de
-    # donnée (la Régularisation est un modèle propre depuis la tranche 4,
-    # #236) — sélection réduite en conséquence, garde de nettoyage en
-    # pre-migrate (migrations/19.0.1.15.0).
-    type_periode = fields.Selection(
-        [('mensuelle', 'Mensuelle')],
-        default='mensuelle',
-        string='Type de période',
-    )
     jours = fields.Integer(compute='_compute_jours', store=True)
 
     # Snapshot contractuel figé à la création (historisation typée — #14).
@@ -175,12 +165,6 @@ class SouscriptionPeriode(models.Model):
         string='Puissance souscrite (période, kVA)',
         readonly=True,
         help='Puissance souscrite (kVA) au moment de la création de cette période',
-    )
-
-    provision_mensuelle_kwh_periode = fields.Float(
-        string='Provision mensuelle (période)',
-        readonly=True,
-        help='Provision mensuelle au moment de la création de cette période',
     )
 
     coeff_pro_periode = fields.Float(
@@ -224,8 +208,7 @@ class SouscriptionPeriode(models.Model):
     # liée à une facture PROD (Odoo 17), hors du système — donc sans
     # account.move (facture_id/move_ids restent vides, pas de move fictif). Ce
     # champ est le seul marqueur : sa présence identifie la Période d'ouverture,
-    # aucun type_periode dédié — elle reste 'mensuelle', pour rester dans le
-    # même périmètre qu'une Période facturée normale (régularisation #20).
+    # qui reste dans le même périmètre qu'une Période facturée normale.
     facture_legacy_ref = fields.Char(
         string='Facture legacy (référence)',
         readonly=True,
@@ -281,10 +264,7 @@ class SouscriptionPeriode(models.Model):
 
     # Unicité `(souscription, mois)` (ADR 0020 §2, amendé par ADR 0030 décision
     # 3 / #239) : support de la clé d'idempotence `(RSC, mois)` du pull
-    # electricore. La Période étant désormais purement mensuelle (plus de
-    # `regularisation`/`ajustement`), l'unicité est **pleine** — un
-    # `models.Constraint` UNIQUE ordinaire suffit, plus besoin de l'index
-    # partiel `WHERE type_periode = 'mensuelle'` (raw SQL en `init()`).
+    # electricore. La Période est purement mensuelle : l'unicité est **pleine**.
     _unique_mois = models.Constraint(
         'UNIQUE(souscription_id, mois)',
         'Une période existe déjà pour cette souscription sur ce mois.',
@@ -305,7 +285,6 @@ class SouscriptionPeriode(models.Model):
                     'regime_prix_periode': sous.regime_prix,
                     'lisse_periode': sous.lisse,
                     'puissance_souscrite_periode': float(sous.puissance_souscrite) if sous.puissance_souscrite else 0.0,
-                    'provision_mensuelle_kwh_periode': sous.provision_mensuelle_kwh,
                     'coeff_pro_periode': sous.coeff_pro,
                     'pdl': sous.pdl,  # Copie du PDL aussi
                     'config_cadrans': sous.config_cadrans or ('4_cadrans' if sous.type_tarif == 'hphc' else 'base'),
@@ -354,7 +333,6 @@ class SouscriptionPeriode(models.Model):
             'date_fin',
             'pdl',
             'config_cadrans',
-            'type_periode',
             'provision_hp_kwh',
             'provision_hc_kwh',
             'provision_base_kwh',
@@ -363,7 +341,6 @@ class SouscriptionPeriode(models.Model):
             'regime_prix_periode',
             'lisse_periode',
             'puissance_souscrite_periode',
-            'provision_mensuelle_kwh_periode',
             'coeff_pro_periode',
             # Identité (#76, ADR 0020 §7, ADR 0010) : snapshot au même titre
             # que le reste du contrat — jamais réécrite par le pull (la clé
@@ -797,7 +774,6 @@ class SouscriptionPeriode(models.Model):
             'souscription_id': souscription.id,
             'date_debut': fields.Date.to_date(meta.debut),
             'date_fin': fields.Date.to_date(meta.fin),
-            'type_periode': 'mensuelle',
             **self._vals_atterrissage_v3(meta),
             'releve_ids': [(0, 0, self._releve_vals_depuis_objet(releve)) for releve in (meta.releves_utilises or [])],
         }
@@ -828,7 +804,7 @@ class SouscriptionPeriode(models.Model):
     # Champs de l'atterrissage v3 rafraîchis EN BLOC par le pull (ADR 0030
     # décision 1, #235) — jamais d'énergie fraîche sur TURPE périmé : un seul
     # `write()`. Volontairement absents : `date_debut`/`date_fin`/
-    # `type_periode`/`ref_situation_contractuelle` (identité, jamais réécrite
+    # `ref_situation_contractuelle` (identité, jamais réécrite
     # par le pull) et `provision_*` (le facturé, jamais écrit par aucun canal
     # de pull).
     def _vals_atterrissage_v3(self, meta):

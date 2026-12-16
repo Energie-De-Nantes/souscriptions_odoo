@@ -111,7 +111,7 @@
                             <div class="fe_card">
                                 <h3>Dépannage</h3>
                                 <div class="fe_kv fe_muted" style="margin-bottom:2px;">Gestionnaire du réseau de distribution</div>
-                                <div class="fe_phone" t-out="souscription.numero_depannage or '09 72 67 50 44'"/>
+                                <div class="fe_phone">09 72 67 50 44</div>
                                 <div class="fe_kv fe_muted" style="margin-top:4px;">
                                     <span t-if="o.company_id.email" t-field="o.company_id.email"/>
                                     <t t-if="o.company_id.phone"><br/><span t-field="o.company_id.phone"/></t>

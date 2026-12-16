@@ -307,33 +307,6 @@ class RaccordementDemande(models.Model):
             if record.siret and not self.env['res.partner']._validate_identifier('FR_SIRET', record.siret)['valid']:
                 raise ValidationError('Le numéro SIRET est invalide (14 chiffres, clé de contrôle comprise).')
 
-    @api.onchange('stage_id')
-    def _onchange_stage_id(self):
-        """Actions lors du changement d'étape"""
-        if self.stage_id:
-            # Étape finale (naissance de la Souscription, is_close) : vérifie
-            # que les informations nécessaires sont présentes. L'ancienne
-            # heuristique par nom (« IBAN validé ») a disparu avec l'étape :
-            # la garde IBAN devient un blocage dur au drag d'acceptation
-            # (#101), plus un avertissement non bloquant ici.
-            if self.stage_id.is_close:
-                # Vérifier que toutes les infos nécessaires sont présentes
-                missing = []
-                if not self.pdl:
-                    missing.append('PDL')
-                if not self.contact_email:
-                    missing.append('Email')
-                if not self.bank_iban and self.mode_paiement == 'prelevement':
-                    missing.append('IBAN')
-
-                if missing:
-                    return {
-                        'warning': {
-                            'title': 'Informations manquantes',
-                            'message': f'Les informations suivantes sont manquantes : {", ".join(missing)}',
-                        }
-                    }
-
     def write(self, vals):
         """Override write pour les actions automatiques de base"""
         # Étapes pilotées par les faits (#90, ADR 0021 §5) : le drag-in

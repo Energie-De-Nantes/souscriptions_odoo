@@ -43,7 +43,6 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from dateutil.relativedelta import relativedelta
 from odoo import fields, models
 
 # Exceptions du mapping electricore : la traduction en UserError vit dans
@@ -90,41 +89,11 @@ class SouscriptionPullMetaPeriodesService(models.AbstractModel):
         """
         return self._pull_un_mois(souscriptions, mois, creer_manquantes=True)
 
-    def refresh(self, souscriptions, mois_debut, mois_fin):
-        """Scope **refresh** (#235 AC6) : rafraîchit, gardé par l'empreinte,
-        les Périodes déjà amorcées sur la plage `[mois_debut, mois_fin]`
-        (bornes incluses, tronquées au 1er du mois) — ne crée **jamais** de
-        Période manquante. Consommé par la Régularisation (tranche 4 du PRD
-        #231) pour rafraîchir le mesuré des mois candidats avant de calculer
-        les écarts.
-
-        Un appel de flux electricore **par mois** : l'endpoint
-        `meta_periodes` (contrat v3) ne sait interroger qu'un seul mois à la
-        fois — le coût est proportionnel au nombre de mois de la plage, pas
-        au nombre de souscriptions.
-
-        Returns:
-            Même forme à cinq listes que `pull()` (`creees` toujours vide).
-        """
-        debut = fields.Date.to_date(mois_debut).replace(day=1)
-        fin = fields.Date.to_date(mois_fin).replace(day=1)
-        creees, rafraichies, inchangees, conservees, erreurs = [], [], [], [], []
-        mois_courant = debut
-        while mois_courant <= fin:
-            c, r, i, cons, e = self._pull_un_mois(souscriptions, mois_courant, creer_manquantes=False)
-            creees += c
-            rafraichies += r
-            inchangees += i
-            conservees += cons
-            erreurs += e
-            mois_courant = self._mois_suivant(mois_courant)
-        return creees, rafraichies, inchangees, conservees, erreurs
-
-    @staticmethod
-    def _mois_suivant(mois):
-        """1er du mois suivant `mois` (déjà un 1er du mois — appelants :
-        `debut` normalisé et `_mois_suivant` lui-même)."""
-        return mois + relativedelta(months=1)
+    def refresh(self, souscriptions, mois):
+        """Scope **refresh** (#235 AC6) : comme `pull()`, mais ne crée
+        **jamais** de Période manquante. Consommé par la Régularisation pour
+        rafraîchir le mesuré d'un mois candidat avant de calculer l'écart."""
+        return self._pull_un_mois(souscriptions, mois, creer_manquantes=False)
 
     def _pull_un_mois(self, souscriptions, mois, *, creer_manquantes):
         """Un seul appel de flux `meta_periodes` pour `mois`, appliqué selon
@@ -200,7 +169,6 @@ class SouscriptionPullMetaPeriodesService(models.AbstractModel):
                 [
                     ('souscription_id', 'in', souscription_ids),
                     ('mois', '=', mois_cle_requete),
-                    ('type_periode', '=', 'mensuelle'),
                 ]
             )
             for periode in existantes:
@@ -219,7 +187,6 @@ class SouscriptionPullMetaPeriodesService(models.AbstractModel):
             [
                 ('souscription_id', '=', souscription.id),
                 ('mois', '=', mois_cle),
-                ('type_periode', '=', 'mensuelle'),
             ],
             limit=1,
         )

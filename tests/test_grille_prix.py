@@ -205,6 +205,15 @@ class TestGrillePrix(TransactionCase):
         with self.assertRaises(UserError):
             self.grille.composants('hphc', 6.0)
 
+    def test_prix_energie_a_zero_leve(self):
+        """Une ligne laissée à 0 vaut « non renseignée » : erreur, pas une facture à 0 €."""
+        produit_hc = self.env.ref('souscriptions_odoo.souscriptions_product_energie_hc')
+        self.grille.ligne_ids.filtered(lambda l: l.product_id == produit_hc).prix_unitaire = 0.0
+        with self.assertRaises(UserError):
+            self.grille.composants('hphc', 6.0)
+        with self.assertRaises(UserError):
+            self.grille.prix_energie_cadran('hc')
+
     def test_produit_unique_par_grille(self):
         """Un même produit ne peut apparaître qu'une fois par grille (plus de palier)."""
         produit = self.env.ref('souscriptions_odoo.souscriptions_product_abonnement_standard')

@@ -46,14 +46,6 @@ class GrillePrix(models.Model):
 
     ligne_ids = fields.One2many('grille.prix.ligne', 'grille_id', string='Lignes de prix')
 
-    # Champs calculés pour info
-    nb_lignes = fields.Integer('Nombre de lignes', compute='_compute_nb_lignes')
-
-    @api.depends('ligne_ids')
-    def _compute_nb_lignes(self):
-        for grille in self:
-            grille.nb_lignes = len(grille.ligne_ids)
-
     @api.depends('date_debut', 'regime_prix')
     def _compute_date_fin(self):
         """Dérivée : le `date_debut` de la grille suivante du même régime, vide
@@ -192,10 +184,15 @@ class GrillePrix(models.Model):
         return prix * (1 + coeff_pro / 100.0)
 
     def _get_prix_dict(self):
-        """{product_id: prix_interne} pour toute la grille — interne, servi via
-        ``composants()`` (ADR 0029)."""
+        """{product_id: prix €/kWh} des lignes d'énergie — interne, servi via
+        ``composants()`` (ADR 0029). Une ligne à 0 n'a pas été renseignée :
+        elle est absente du dict, donc l'appelant lève au lieu de facturer 0 €."""
         self.ensure_one()
-        return {ligne.product_id.id: ligne.prix_interne for ligne in self.ligne_ids if ligne.product_id}
+        return {
+            ligne.product_id.id: ligne.prix_unitaire
+            for ligne in self.ligne_ids
+            if ligne.type_produit == 'energie' and ligne.prix_unitaire
+        }
 
     def _get_prix_abonnement(self, puissance_kva, tarif_solidaire=False):
         """Prix d'abonnement journalier (€/jour) pour une puissance — interne.
@@ -298,36 +295,6 @@ class GrillePrixLigne(models.Model):
 
     # Pour les énergies : prix unitaire classique
     prix_unitaire = fields.Float('Prix unitaire (€/kWh)', digits=(16, 6), help='Prix unitaire pour les énergies')
-
-    # Prix interne calculé
-    prix_interne = fields.Float(
-        'Prix interne', compute='_compute_prix_interne', store=True, help='Prix utilisé pour les calculs de facturation'
-    )
-
-    # Champs informatifs
-    unite_saisie = fields.Char('Unité saisie', compute='_compute_unites', store=False)
-    unite_calcul = fields.Char('Unité calcul', compute='_compute_unites', store=False)
-
-    @api.depends('type_produit')
-    def _compute_unites(self):
-        for ligne in self:
-            if ligne.type_produit == 'abonnement':
-                ligne.unite_saisie = '€/an'
-                ligne.unite_calcul = '€/jour'
-            else:
-                ligne.unite_saisie = '€/kWh'
-                ligne.unite_calcul = '€/kWh'
-
-    @api.depends('type_produit', 'prix_unitaire', 'prix_base_3kva')
-    def _compute_prix_interne(self):
-        for ligne in self:
-            if ligne.type_produit == 'abonnement':
-                # Prix indicatif (€/jour) à la puissance de base ; le prix facturé
-                # est calculé par _get_prix_abonnement (affine, ADR 0018).
-                ligne.prix_interne = ligne.prix_base_3kva / JOURS_PAR_AN if ligne.prix_base_3kva else 0.0
-            else:
-                # Énergies : prix interne = prix saisi.
-                ligne.prix_interne = ligne.prix_unitaire or 0.0
 
     _unique_produit_grille = models.Constraint(
         'UNIQUE(grille_id, product_id)',

@@ -2,7 +2,7 @@
 
 ## Configuration requise
 - Docker + Docker Compose
-- Odoo 19
+- Odoo 20
 
 ## Scripts disponibles
 

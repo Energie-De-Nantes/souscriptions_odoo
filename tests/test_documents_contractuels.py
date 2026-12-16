@@ -236,6 +236,13 @@ class TestConditionsParticulieres(SouscriptionsTestMixin, HttpCase):
         # 0.15 (grille) × 1.10 = 0.165, HT pour une société.
         self.assertAlmostEqual(base['prix_kwh'], 0.15 * 1.10, places=6)
 
+    def test_prix_kwh_ttc_non_arrondi_au_centime(self):
+        """0,165 € HT → 0,198 € TTC, pas 0,20 : un prix au kWh ne s'arrondit
+        pas comme un montant."""
+        majore = self.cp_particulier.copy({'coeff_pro': 10.0, 'pdl': 'PDL_CP_TTC'})
+        base = next(e for e in majore._prix_documents()['energies'] if e['code'] == 'base')
+        self.assertAlmostEqual(base['prix_kwh'], 0.198, places=6)
+
     def test_projection_energie_sans_pro_egale_grille(self):
         """Non-PRO → l'énergie projetée est le prix grille brut, sans majoration
         (pas de régression). Société (HT) → 0.15 tel quel."""

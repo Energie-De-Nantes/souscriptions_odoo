@@ -38,7 +38,9 @@ class TestMandatSepaValsPur(SouscriptionsTestMixin, TransactionCase):
         super().setUpClass()
         cls.setUpSouscriptionsData()
         cls.partner = cls.env['res.partner'].create({'name': 'Mandat Vals Partner'})
-        cls.partner_bank = cls.env['res.partner.bank'].create({'partner_id': cls.partner.id, 'acc_number': IBAN_VALIDE})
+        cls.partner_bank = cls.env['res.partner.bank'].create(
+            {'partner_id': cls.partner.id, 'account_number': IBAN_VALIDE}
+        )
         cls.journal = cls.env['account.journal'].create(
             {'name': 'Journal Test Mandat', 'code': 'MNDT', 'type': 'bank', 'company_id': cls.env.company.id}
         )
@@ -165,7 +167,9 @@ class TestCreerMandatSepaGuard(SouscriptionsTestMixin, TransactionCase):
         cls.setUpSouscriptionsData()
         cls.service = cls.env['souscription.sepa.mandat']
         cls.partner = cls.env['res.partner'].create({'name': 'Mandat Guard Partner'})
-        cls.partner_bank = cls.env['res.partner.bank'].create({'partner_id': cls.partner.id, 'acc_number': IBAN_VALIDE})
+        cls.partner_bank = cls.env['res.partner.bank'].create(
+            {'partner_id': cls.partner.id, 'account_number': IBAN_VALIDE}
+        )
 
     def test_registre_sans_sdd_mandate_en_community(self):
         """Confirme l'hypothèse sur laquelle repose tout ce fichier : cette

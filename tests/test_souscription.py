@@ -12,7 +12,6 @@ class TestSouscription(TransactionCase):
         self.partner = self.env['res.partner'].create(
             {
                 'name': 'Test Client',
-                'is_company': False,
             }
         )
 

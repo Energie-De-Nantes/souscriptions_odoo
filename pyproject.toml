@@ -31,7 +31,7 @@ package = false
 # Ruff — lint + format. Source de vérité unique, lue par pre-commit et la CI.
 # ---------------------------------------------------------------------------
 [tool.ruff]
-# Odoo 19 tourne sur Python 3.12 (image officielle odoo:19.0).
+# Odoo 20 tourne sur Python 3.12 (image officielle odoo:20.0).
 target-version = "py312"
 line-length = 120
 

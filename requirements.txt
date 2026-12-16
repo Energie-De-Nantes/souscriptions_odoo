@@ -1,5 +1,5 @@
 # Dépendances Python du module Odoo, hors dépendances du framework
-# (déjà fournies par l'image odoo:19.0). Lu automatiquement par odoo.sh ;
+# (déjà fournies par l'image odoo:20.0). Lu automatiquement par odoo.sh ;
 # pour Docker, voir docker/Dockerfile.
 #
 # electricore-client : client fin (httpx+pydantic) vers l'API facturiste

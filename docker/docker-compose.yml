@@ -1,12 +1,12 @@
 services:
   db:
-    image: postgres:15
+    image: postgres:16
     environment:
       - POSTGRES_DB=postgres
       - POSTGRES_USER=odoo
       - POSTGRES_PASSWORD=odoo
     volumes:
-      - odoo-db-data:/var/lib/postgresql/data
+      - odoo20-db-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U odoo"]
       interval: 5s
@@ -35,7 +35,7 @@ services:
       - ELECTRICORE_URL=${ELECTRICORE_URL:-}
       - ELECTRICORE_API_KEY=${ELECTRICORE_API_KEY:-}
     volumes:
-      - odoo-web-data:/var/lib/odoo
+      - odoo20-web-data:/var/lib/odoo
       - ../:/mnt/extra-addons/souscriptions_odoo:rw
     # max-cron-threads=2 (pas 0) : le module dépend des crons (amorçage campagne,
     # vidanges — ADR 0035/0036), et 2 threads (défaut Odoo) évitent qu'un amorçage
@@ -52,5 +52,5 @@ services:
       --dev=reload,xml,qweb
 
 volumes:
-  odoo-db-data:
-  odoo-web-data:
+  odoo20-db-data:
+  odoo20-web-data:

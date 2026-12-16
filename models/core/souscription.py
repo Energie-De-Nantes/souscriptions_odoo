@@ -806,14 +806,16 @@ class Souscription(models.Model):
             """HT tel quel pour une société ; TTC via la TVA du produit sinon."""
             if is_company or not product.taxes_id:
                 return montant_ht
+            # `compute_all` arrondit au centime : calculé sur 1000 unités, sinon
+            # 0,198 €/kWh TTC s'imprime 0,2000 au contrat.
             taxes = product.taxes_id.compute_all(
                 montant_ht,
                 currency=self.env.company.currency_id,
-                quantity=1.0,
+                quantity=1000.0,
                 product=product,
                 partner=self.partner_id,
             )
-            return taxes['total_included']
+            return taxes['total_included'] / 1000.0
 
         # Abonnement (€/an et €/mois) pour la puissance souscrite.
         abo_product = composants['abonnement']['produit']

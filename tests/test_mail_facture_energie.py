@@ -20,6 +20,7 @@ import base64
 from datetime import date
 
 from odoo.tests.common import HttpCase, tagged
+from odoo.tools.binary import BinaryBytes
 
 from .common import SouscriptionsTestCase, SouscriptionsTestMixin
 
@@ -276,7 +277,7 @@ class TestRenduCorpsFactureEnergie(SouscriptionsTestCase):
         l'échéance et de la marche à suivre in-app qui tiennent déjà
         seules."""
         self.souscription_base.mode_paiement = 'monnaie_locale'
-        self._config_mail().qr_code_moneko = base64.b64encode(_PNG_1X1)
+        self._config_mail().qr_code_moneko = BinaryBytes(_PNG_1X1)
         _periode, facture = self.create_test_invoice(
             self.souscription_base, date_debut=date(2024, 5, 1), date_fin=date(2024, 5, 31)
         )
@@ -364,8 +365,8 @@ class TestQrMonekoServiSansSession(SouscriptionsTestMixin, HttpCase):
 
     def test_url_du_qr_chargeable_par_un_tiers_non_connecte(self):
         config = self.env.ref('souscriptions_odoo.souscription_mail_config_singleton')
-        config.qr_code_moneko = base64.b64encode(_PNG_1X1)
-        attendu = base64.b64decode(config.qr_code_moneko)
+        config.qr_code_moneko = BinaryBytes(_PNG_1X1)
+        attendu = config.qr_code_moneko.content
 
         url = config._qr_moneko_image_url()
         self.assertTrue(url, "un QR est configuré : l'URL doit exister")
@@ -385,8 +386,8 @@ class TestQrMonekoServiSansSession(SouscriptionsTestMixin, HttpCase):
         200 avec une image de remplacement. D'où la comparaison d'octets du
         test ci-dessus ; c'est le seul discriminant."""
         config = self.env.ref('souscriptions_odoo.souscription_mail_config_singleton')
-        config.qr_code_moneko = base64.b64encode(_PNG_1X1)
-        attendu = base64.b64decode(config.qr_code_moneko)
+        config.qr_code_moneko = BinaryBytes(_PNG_1X1)
+        attendu = config.qr_code_moneko.content
         url_sans_token = config._qr_moneko_image_url().split('?')[0]
 
         response = self.url_open(url_sans_token)

@@ -16,7 +16,6 @@ class TestInvoiceTemplate(TransactionCase):
         self.partner = self.env['res.partner'].create(
             {
                 'name': 'Marie Dupont Test',
-                'is_company': False,
                 'street': '15 rue des Tests',
                 'city': 'Rennes',
                 'zip': '35000',
@@ -311,7 +310,7 @@ class TestInvoiceTemplate(TransactionCase):
         gabarit la devinait depuis `bank_ids`, sans lire `mode_paiement`).
         Aucun bloc de mode pour virement ; les mentions agnostiques restent."""
         self.env['res.partner.bank'].create(
-            {'partner_id': self.partner.id, 'acc_number': 'FR1420041010050500013M02606'}
+            {'partner_id': self.partner.id, 'account_number': 'FR1420041010050500013M02606'}
         )
         self.souscription_base.mode_paiement = 'virement'
         _periode, facture = self._create_periode_and_invoice(

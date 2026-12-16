@@ -53,7 +53,7 @@ class TestKanbanPiloteParLesFaits(SouscriptionsTestMixin, TransactionCase):
         self.assertEqual(demande.stage_id, self.stage_nouveau)
 
     def test_routage_creation_pro_vers_pro_a_valider(self):
-        demande = self.create_demande('routage2@example.com', pro=True, siret='12345678901234')
+        demande = self.create_demande('routage2@example.com', pro=True, siret='73282932000074')
         self.assertEqual(demande.stage_id, self.stage_pro_a_valider)
 
     # --- Nature des étapes ---
@@ -322,7 +322,7 @@ class TestKanbanPiloteParLesFaits(SouscriptionsTestMixin, TransactionCase):
 
     def test_coeff_pro_recopie_sur_la_souscription_nee(self):
         demande = self.create_demande(
-            'faits_coeffpro@example.com', mode_paiement='virement', pro=True, siret='12345678901234', coeff_pro=12.5
+            'faits_coeffpro@example.com', mode_paiement='virement', pro=True, siret='73282932000074', coeff_pro=12.5
         )
         demande.stage_id = self.stage_accepte_iban_verifie
         self.assertEqual(demande.souscription_id.coeff_pro, 12.5)

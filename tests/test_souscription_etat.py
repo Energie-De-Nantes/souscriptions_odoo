@@ -124,7 +124,7 @@ class TestRscRestreinte(SouscriptionsTestCase):
         # Le tracking est différé au precommit — le forcer pour l'observer.
         self.env.flush_all()
         self.env.cr.precommit.run()
-        tracking_messages = self.souscription_base.message_ids.filtered(lambda m: m.tracking_value_ids)
+        tracking_messages = self.souscription_base.message_ids.filtered(lambda m: m.message_type == 'tracking')
         self.assertTrue(tracking_messages, 'Le changement de RSC devrait être tracé au chatter')
 
     def test_automatisme_peut_ecrire_la_rsc_sans_le_groupe(self):

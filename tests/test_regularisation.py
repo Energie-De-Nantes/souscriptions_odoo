@@ -398,7 +398,7 @@ class TestRegularisationVuesEtSecurite(SouscriptionsTestCase):
 
     def test_acl_enregistrees_pour_les_deux_nouveaux_modeles(self):
         for model_name in ('souscription.regularisation', 'souscription.regularisation.ligne'):
-            accesses = self.env['ir.model.access'].search([('model_id.model', '=', model_name)])
+            accesses = self.env['ir.access'].search([('model_id.model', '=', model_name)])
             self.assertTrue(accesses, f'ACL manquante pour {model_name}')
 
 

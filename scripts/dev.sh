@@ -33,7 +33,7 @@
 #
 # -> http://localhost:8069  (admin / admin)
 #
-# Remplace scripts/run-app.sh (image stock odoo:19, sans electricore-client).
+# Remplace scripts/run-app.sh (image stock odoo:20, sans electricore-client).
 #
 # Un mode à la fois : les deux bases coexistent dans le même volume PostgreSQL,
 # mais un seul service `odoo` tourne, filtré sur la base choisie

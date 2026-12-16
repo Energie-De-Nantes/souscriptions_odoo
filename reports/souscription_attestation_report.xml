@@ -10,7 +10,6 @@
         <field name="model">souscription.souscription</field>
         <field name="report_type">qweb-pdf</field>
         <field name="report_name">souscriptions_odoo.souscription_attestation_document</field>
-        <field name="report_file">souscriptions_odoo.souscription_attestation_document</field>
         <field name="binding_model_id" ref="model_souscription_souscription"/>
         <field name="binding_type">report</field>
     </record>

@@ -43,7 +43,7 @@
             <field name="contact_city">TestVille</field>
             <field name="mode_paiement">prelevement</field>
             <field name="bank_acc_holder_name">Jean TestUser</field>
-            <field name="bank_iban">FR7612345678901234567890123</field>
+            <field name="bank_iban">FR7673282932000074567890123</field>
             <field name="bank_bic">BNPAFRPP</field>
             <field name="stage_id" ref="test_stage_new"/>
             <field name="notes">Demande de test pour tarif base</field>
@@ -68,7 +68,7 @@
             <field name="contact_city">TestVille Pro</field>
             <field name="mode_paiement">prelevement</field>
             <field name="bank_acc_holder_name">Marie TestPro</field>
-            <field name="bank_iban">FR7698765432109876543210987</field>
+            <field name="bank_iban">FR7655208131700018543210987</field>
             <field name="bank_bic">SOGEFRPP</field>
             <field name="sepa_mandate_date" eval="DateTime.today().strftime('%Y-%m-%d')"/>
             <field name="sepa_mandate_ref">SEPA-TEST-001</field>

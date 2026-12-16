@@ -34,7 +34,6 @@
         <!-- Client test -->
         <record id="test_partner" model="res.partner">
             <field name="name">Client Test</field>
-            <field name="is_company">False</field>
         </record>
 
     </data>

@@ -252,7 +252,6 @@ class SouscriptionsTestMixin:
         cls.partner_test = cls.env['res.partner'].create(
             {
                 'name': 'Client Test Standard',
-                'is_company': False,
                 'street': '123 rue de Test',
                 'city': 'TestVille',
                 'zip': '12345',
@@ -265,7 +264,7 @@ class SouscriptionsTestMixin:
         cls.partner_company = cls.env['res.partner'].create(
             {
                 'name': 'Entreprise Test SARL',
-                'is_company': True,
+                'additional_identifiers': {'FR_SIRET': '73282932000074'},
                 'street': '456 avenue du Test',
                 'city': 'TestVille Pro',
                 'zip': '67890',

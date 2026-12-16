@@ -113,7 +113,7 @@ class SouscriptionChequeEnergie(models.Model):
             pay = cheque.payment_id
             # Un paiement non posté (draft/canceled/rejected) n'a rien lettré :
             # solde nul plutôt qu'une erreur ou un résidu périmé.
-            if not pay or pay.state not in ('paid', 'in_process'):
+            if not pay or pay.state not in ('paid', 'reconciled'):
                 cheque.solde = 0.0
                 continue
             _liquidity, counterpart, writeoff = pay._seek_for_lines()

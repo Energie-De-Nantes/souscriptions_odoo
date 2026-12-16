@@ -11,8 +11,8 @@ convention, mets à jour ce fichier dans la foulée.
 - Lint/format : `ruff` (config dans `.pre-commit-config.yaml`).
 
 ## Structure (conventions Odoo)
-- `__manifest__.py` : tenir `data` à jour pour CHAQUE nouveau fichier XML/CSV ; version `19.0.x.y.z`.
-- `models/` (Python) · `views/` (XML) · `security/ir.model.access.csv` (OBLIGATOIRE pour tout nouveau modèle) · `data/` · `demo/` · `migrations/`.
+- `__manifest__.py` : tenir `data` à jour pour CHAQUE nouveau fichier XML/CSV ; version `20.0.x.y.z`.
+- `models/` (Python) · `views/` (XML) · `security/ir.access.csv` (OBLIGATOIRE pour tout nouveau modèle) · `data/` · `demo/` · `migrations/`.
 - Pas de logique métier dans les vues. Étendre via `_inherit`, pas réécrire.
 - Nouveau champ stocké → prévoir une migration dans `migrations/`.
 

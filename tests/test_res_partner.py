@@ -26,3 +26,10 @@ class TestResPartnerBlaze(TransactionCase):
         """Le champ blaze est exposé au formulaire partenaire (#106)."""
         view = self.env['res.partner'].get_view(view_type='form')
         self.assertIn('blaze', view['arch'])
+
+    def test_siret_sans_tva_fait_une_societe(self):
+        """Association avec SIRET mais sans TVA : pro (Odoo 20 ne regarde que la TVA)."""
+        Partner = self.env['res.partner']
+        asso = Partner.create({'name': 'Asso', 'additional_identifiers': {'FR_SIRET': '73282932000074'}})
+        self.assertTrue(asso.is_company)
+        self.assertFalse(Partner.create({'name': 'Usagère'}).is_company)

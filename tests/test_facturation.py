@@ -12,7 +12,6 @@ class TestFacturation(TransactionCase):
         self.partner = self.env['res.partner'].create(
             {
                 'name': 'Test Client Facturation',
-                'is_company': False,
             }
         )
 

@@ -14,7 +14,7 @@ observe: startup logs — ready when it prints `Odoo démarre sur http://localho
 ## tests
 mode: afk
 when: a change to models/, controllers/, reports/, security/, or data/
-do: `./scripts/run-tests.sh` (whole suite) — or `TEST_TAGS={tag} ./scripts/run-tests.sh` to narrow (Odoo 19 in Docker; needs sandbox bypass)
+do: `./scripts/run-tests.sh` (whole suite) — or `TEST_TAGS={tag} ./scripts/run-tests.sh` to narrow (Odoo 20 in Docker; needs sandbox bypass)
 observe: exit code + test summary; a real failure is timestamp-prefixed (`2026-… ERROR test_db …`), docutils `<string>:N:` noise is filtered
 
 ## page-render

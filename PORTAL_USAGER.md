@@ -45,7 +45,7 @@ Le portal usager·ère utilise le framework Portal standard d'Odoo pour permettr
 - `portal_my_souscriptions` : liste des souscriptions
 - `portal_souscription_page` : détail d'une souscription
 
-### Sécurité (`security/ir.model.access.csv`)
+### Sécurité (`security/ir.access.csv`)
 - Groupe `base.group_portal` : lecture seule sur les modèles
 - Filtrage automatique par partner_id dans le contrôleur
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Lance la suite de tests du module sur Odoo 19 via Docker.
+# Lance la suite de tests du module sur Odoo 20 via Docker.
 #
 # Le seul filtrage appliqué supprime les lignes de bruit docutils de la forme
 # « <string>:N: (ERROR/3) ... » : elles proviennent du rendu RST de la
@@ -23,6 +23,7 @@ PG="${PG:-souscriptions-pg}"
 DB="${DB:-test_db}"
 TEST_TAGS="${TEST_TAGS:-/souscriptions_odoo}"
 LOG_LEVEL="${LOG_LEVEL:-test}"
+ODOO_IMAGE="${ODOO_IMAGE:-odoo:20.0-20261215}"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 cleanup() {
@@ -35,13 +36,13 @@ docker network create "$NETWORK" >/dev/null 2>&1 || true
 docker rm -f "$PG" >/dev/null 2>&1 || true
 docker run -d --name "$PG" --network "$NETWORK" \
     -e POSTGRES_USER=odoo -e POSTGRES_PASSWORD=odoo -e POSTGRES_DB=postgres \
-    postgres:15 >/dev/null
+    postgres:16 >/dev/null
 until docker exec "$PG" pg_isready -U odoo -q 2>/dev/null; do sleep 1; done
 
 docker run --rm --network "$NETWORK" \
     -e HOST="$PG" -e USER=odoo -e PASSWORD=odoo \
     -v "$REPO_ROOT:/mnt/extra-addons/souscriptions_odoo:ro" \
-    odoo:19 odoo \
+    "$ODOO_IMAGE" odoo \
         --addons-path=/usr/lib/python3/dist-packages/odoo/addons,/mnt/extra-addons \
         -d "$DB" -i souscriptions_odoo \
         --test-enable --test-tags "$TEST_TAGS" \

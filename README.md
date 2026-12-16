@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/Energie-De-Nantes/souscriptions_odoo/actions/workflows/tests.yml/badge.svg)](https://github.com/Energie-De-Nantes/souscriptions_odoo/actions/workflows/tests.yml)
 
-Un addon libre pour **Odoo 19** qui gère les contrats de fourniture d'électricité en France.
+Un addon libre pour **Odoo 20** qui gère les contrats de fourniture d'électricité en France.
 Créé par [Virgile Daugé](https://github.com/virgiledauge) pour
 [Énergie de Nantes](https://github.com/Energie-De-Nantes), partagé sous licence **AGPL-3**
 pour permettre l'émergence d'autres communs de l'électricité.
@@ -85,7 +85,7 @@ cd souscriptions_odoo
 ```
 
 Le script construit l'image (`docker/Dockerfile`, `electricore-client` inclus) et lance
-Odoo 19 avec le hot reload (`--dev=reload,xml,qweb`) : une modification de vue ou de
+Odoo 20 avec le hot reload (`--dev=reload,xml,qweb`) : une modification de vue ou de
 rapport QWeb est visible sans reconstruire. Par défaut, mode **demo** : base
 `souscriptions_demo` avec des données d'exemple, persistée entre deux lancements.
 
@@ -104,7 +104,7 @@ rapport QWeb est visible sans reconstruire. Par défaut, mode **demo** : base
 
 ### Installation manuelle
 
-Prérequis : Odoo 19, PostgreSQL, et le paquet `electricore-client` (voir
+Prérequis : Odoo 20, PostgreSQL, et le paquet `electricore-client` (voir
 `requirements.txt` — le module s'installe sans lui, seule l'action de pull le réclame).
 
 ```bash
@@ -114,7 +114,7 @@ odoo -d votre_base -i souscriptions_odoo
 
 ## Tests
 
-La suite (TransactionCase + HttpCase) tourne sur `odoo:19` + PostgreSQL via Docker, sans
+La suite (TransactionCase + HttpCase) tourne sur `odoo:20` + PostgreSQL via Docker, sans
 installation locale d'Odoo :
 
 ```bash
@@ -159,7 +159,7 @@ souscriptions_odoo/
 
 ## Compatibilité et dépendances
 
-**Odoo 19** — modules requis : `base`, `mail`, `contacts`, `account`, `portal`.
+**Odoo 20** — modules requis : `base`, `mail`, `contacts`, `account`, `portal`.
 
 **Dépendances Python** (hors framework) :
 

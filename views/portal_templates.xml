@@ -3,22 +3,18 @@
     <!-- Ajouter les souscriptions au menu portal -->
     <template id="portal_my_home_souscriptions" name="Mes Souscriptions" inherit_id="portal.portal_my_home" priority="20">
         <xpath expr="//div[hasclass('o_portal_docs')]" position="inside">
-            <t t-call="portal.portal_docs_entry">
-                <t t-set="url">/my/souscriptions</t>
-                <t t-set="title">Souscriptions</t>
-                <t t-set="placeholder_count" t-value="'souscription_count'"/>
-            </t>
+            <t t-call="portal.portal_docs_entry"
+                url.f="/my/souscriptions"
+                title.translate="Souscriptions"
+                placeholder_count.f="souscription_count"/>
         </xpath>
     </template>
 
     <!-- Liste des souscriptions -->
     <template id="portal_my_souscriptions" name="Mes Souscriptions">
-        <t t-call="portal.portal_layout">
-            <t t-set="breadcrumbs_searchbar" t-value="True"/>
+        <t t-call="portal.portal_layout" breadcrumbs_searchbar="True">
 
-            <t t-call="portal.portal_searchbar">
-                <t t-set="title">Mes Souscriptions Électriques</t>
-            </t>
+            <t t-call="portal.portal_searchbar" title.translate="Mes Souscriptions Électriques"/>
 
             <t t-if="not souscriptions">
                 <div class="alert alert-warning mt8" role="alert">
@@ -68,7 +64,7 @@
                                     </td>
                                     <td class="text-end">
                                         <a t-attf-href="/my/souscription/#{souscription.id}" class="btn btn-sm btn-primary">
-                                            <i class="fa fa-eye"/> Consulter
+                                            <i class="oi" data-icon="visibility"/> Consulter
                                         </a>
                                     </td>
                                 </tr>
@@ -86,8 +82,7 @@
 
     <!-- Détail d'une souscription -->
     <template id="portal_souscription_page" name="Détail Souscription">
-        <t t-call="portal.portal_layout">
-            <t t-set="breadcrumbs_searchbar" t-value="True"/>
+        <t t-call="portal.portal_layout" breadcrumbs_searchbar="True">
 
             <div class="row mt16">
                 <!-- Sidebar -->
@@ -175,7 +170,7 @@
                                     <t t-if="souscription.lisse">
                                         <div class="alert alert-info">
                                             <h6 class="alert-heading">
-                                                <i class="fa fa-info-circle"/> Facturation lissée
+                                                <i class="oi oi-filled" data-icon="info"/> Facturation lissée
                                             </h6>
                                             <p class="mb-0">
                                                 Provision mensuelle : <strong><t t-out="souscription.provision_mensuelle_kwh"/> kWh</strong>
@@ -189,7 +184,7 @@
                                     <t t-if="souscription.coeff_pro > 0">
                                         <div class="alert alert-warning">
                                             <p class="mb-0">
-                                                <i class="fa fa-building"/> Usager·ère professionnel·le
+                                                <i class="oi" data-icon="business"/> Usager·ère professionnel·le
                                                 <br/>Majoration : <strong><t t-out="souscription.coeff_pro"/>%</strong>
                                             </p>
                                         </div>
@@ -268,7 +263,7 @@
                                                     </td>
                                                     <td class="text-center">
                                                         <t t-if="periode.facture_id.payment_state == 'paid'">
-                                                            <span class="badge rounded-pill text-bg-success"><i class="fa fa-check"/> Payée</span>
+                                                            <span class="badge rounded-pill text-bg-success"><i class="oi" data-icon="check"/> Payée</span>
                                                         </t>
                                                         <t t-elif="periode.facture_id.payment_state == 'partial'">
                                                             <span class="badge rounded-pill text-bg-warning">Partielle</span>
@@ -280,7 +275,7 @@
                                                     <td class="text-center">
                                                         <a t-attf-href="/my/invoices/#{periode.facture_id.id}"
                                                            class="btn btn-sm btn-outline-primary" title="Voir la facture">
-                                                            <i class="fa fa-file-text-o"/> <t t-out="periode.facture_id.name"/>
+                                                            <i class="oi" data-icon="article"/> <t t-out="periode.facture_id.name"/>
                                                         </a>
                                                     </td>
                                                 </tr>
@@ -294,7 +289,7 @@
                                         <button class="btn btn-sm btn-outline-secondary" type="button"
                                                 data-bs-toggle="collapse" data-bs-target=".periode-extra"
                                                 aria-expanded="false">
-                                            <i class="fa fa-chevron-down"/> Voir plus
+                                            <i class="oi" data-icon="expand_more"/> Voir plus
                                         </button>
                                     </div>
                                 </t>
@@ -360,7 +355,7 @@
                                 <div class="row mt-3">
                                     <div class="col-md-6 mb-3">
                                         <div class="card h-100">
-                                            <div class="card-header py-2"><h6 class="mb-0"><i class="fa fa-info-circle"/> Informations</h6></div>
+                                            <div class="card-header py-2"><h6 class="mb-0"><i class="oi oi-filled" data-icon="info"/> Informations</h6></div>
                                             <div class="card-body py-2">
                                                 <p class="mb-1"><strong>TURPE</strong> : Tarif d'Utilisation des Réseaux Publics d'Électricité</p>
                                                 <p class="mb-1"><strong>HP/HC</strong> : Heures Pleines / Heures Creuses</p>
@@ -372,7 +367,7 @@
                                     </div>
                                     <div class="col-md-6 mb-3">
                                         <div class="card h-100">
-                                            <div class="card-header py-2"><h6 class="mb-0"><i class="fa fa-calculator"/> Totaux</h6></div>
+                                            <div class="card-header py-2"><h6 class="mb-0"><i class="oi" data-icon="calculate"/> Totaux</h6></div>
                                             <div class="card-body py-2">
                                                 <p class="mb-1"><strong>Consommation totale :</strong> <t t-out="'%.0f' % total_kwh"/> kWh</p>
                                                 <p class="mb-1"><strong>TURPE total :</strong> <t t-out="'%.2f' % total_turpe"/> €</p>
@@ -414,7 +409,7 @@
                                                     </td>
                                                     <td class="text-center">
                                                         <t t-if="regularisation.facture_id.payment_state == 'paid'">
-                                                            <span class="badge rounded-pill text-bg-success"><i class="fa fa-check"/> Payée</span>
+                                                            <span class="badge rounded-pill text-bg-success"><i class="oi" data-icon="check"/> Payée</span>
                                                         </t>
                                                         <t t-elif="regularisation.facture_id.payment_state == 'partial'">
                                                             <span class="badge rounded-pill text-bg-warning">Partielle</span>
@@ -426,7 +421,7 @@
                                                     <td class="text-center">
                                                         <a t-attf-href="/my/invoices/#{regularisation.facture_id.id}"
                                                            class="btn btn-sm btn-outline-primary" title="Voir la facture">
-                                                            <i class="fa fa-file-text-o"/> <t t-out="regularisation.facture_id.name"/>
+                                                            <i class="oi" data-icon="article"/> <t t-out="regularisation.facture_id.name"/>
                                                         </a>
                                                     </td>
                                                 </tr>

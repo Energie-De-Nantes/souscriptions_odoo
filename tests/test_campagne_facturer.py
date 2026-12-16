@@ -293,6 +293,17 @@ class TestCampagneFacturer(SouscriptionsTestCase):
         self.assertFalse(avril.facture_id, 'avril attend sa campagne')
         self.assertEqual(presta.facture_id, fevrier.facture_id, 'ramassée une seule fois')
 
+    def test_un_retard_non_parti_reste_visible_et_repart(self):
+        """« Facturer » mars émet aussi février : si son mail ne part pas, c'est
+        la campagne de mars qui doit le montrer et le relancer."""
+        fevrier, mars = self._periode(self.souscription_base, 2), self._periode(self.souscription_base, 3)
+        self._facturer()
+        (fevrier | mars).facture_id.write({'sending_data': False, 'is_move_sent': False})
+
+        self.assertEqual(self.campagne._factures_a_envoyer(), (fevrier | mars).facture_id)
+        self.campagne.action_facturer()
+        self.assertTrue(fevrier.facture_id.sending_data)
+
     @mute_logger(LOG_ECHEC)
     def test_un_mois_en_erreur_n_emet_rien_pour_le_contrat(self):
         fevrier, mars = self._periode(self.souscription_base, 2), self._periode(self.souscription_base, 3)

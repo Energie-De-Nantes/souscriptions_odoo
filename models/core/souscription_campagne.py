@@ -556,9 +556,22 @@ class SouscriptionCampagneFacturation(models.Model):
 
     def _factures_a_envoyer(self):
         """Émises mais pas parties : pas d'adresse, refus du serveur mail, ou envoi
-        encore en cours. `is_move_sent` natif, tenu à jour par `account.move.send`."""
+        encore en cours. Mois en retard compris, puisque « Facturer » les émet ici.
+        `is_move_sent` natif, tenu à jour par `account.move.send`."""
         self.ensure_one()
-        return self._factures_du_mois().filtered(lambda f: not (f.is_move_sent or f.origine_legacy))
+        return (
+            self.env['account.move']
+            .search(
+                [
+                    ('periode_id.mois', '<=', self.mois),
+                    ('move_type', '=', 'out_invoice'),
+                    ('state', '=', 'posted'),
+                    ('is_move_sent', '=', False),
+                    ('origine_legacy', '=', False),
+                ]
+            )
+            .filtered(lambda f: f.periode_id.facture_id == f)
+        )
 
     @api.depends('mois')
     def _compute_stats_bandeau(self):

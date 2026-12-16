@@ -158,7 +158,6 @@ class Souscription(models.Model):
 
     ## Informations
     ref_compteur = fields.Char(string='Référence compteur')
-    numero_depannage = fields.Char(string='Numéro de dépannage')
     # Champ d'atterrissage migration (#106, ADR 0023) : adresse du point de
     # livraison, distincte de l'adresse du·de la souscripteur·rice
     # (`partner_id`) — le PDL peut être ailleurs (locatif, second logement...).
@@ -987,7 +986,6 @@ class Souscription(models.Model):
                         'souscription_id': souscription.id,
                         'date_debut': premier_mois_precedent,
                         'date_fin': premier_mois_courant,
-                        'type_periode': 'mensuelle',
                         # Les cadrans énergétiques restent à 0 (à remplir via pont externe)
                         'energie_hph_kwh': 0,
                         'energie_hpb_kwh': 0,

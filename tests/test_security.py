@@ -66,7 +66,7 @@ class TestSouscriptionsSecurity(SouscriptionsTestMixin, TransactionCase):
     def test_user_can_read_and_write_souscription(self):
         sous = self.souscription_base.with_user(self.user)
         sous.read(['name'])
-        sous.write({'numero_depannage': '09 999'})  # ne doit pas lever
+        sous.write({'ref_compteur': '999'})  # ne doit pas lever
 
     def test_user_cannot_unlink_souscription(self):
         sous = self._new_souscription()

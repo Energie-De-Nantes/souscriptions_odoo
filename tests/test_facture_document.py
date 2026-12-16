@@ -28,7 +28,6 @@ class TestFactureEnergieDocument(SouscriptionsTestMixin, HttpCase):
                 'souscription_id': cls.souscription_base.id,
                 'date_debut': '2024-01-01',
                 'date_fin': '2024-01-31',
-                'type_periode': 'mensuelle',
                 'jours': 31,
                 'energie_hph_kwh': 140.0,
                 'energie_hpb_kwh': 56.0,

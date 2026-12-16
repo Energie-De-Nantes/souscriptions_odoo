@@ -55,7 +55,6 @@ class TestFacturation(TransactionCase):
                 'souscription_id': self.souscription.id,
                 'date_debut': date(2024, 1, 1),
                 'date_fin': date(2024, 2, 1),
-                'type_periode': 'mensuelle',
                 'provision_base_kwh': 100.0,
             }
         )
@@ -65,7 +64,6 @@ class TestFacturation(TransactionCase):
                 'souscription_id': self.souscription.id,
                 'date_debut': date(2024, 2, 1),
                 'date_fin': date(2024, 2, 29),
-                'type_periode': 'mensuelle',
                 'provision_base_kwh': 100.0,
             }
         )
@@ -92,7 +90,6 @@ class TestFacturation(TransactionCase):
                 'souscription_id': self.souscription.id,
                 'date_debut': date(2024, 1, 1),
                 'date_fin': date(2024, 1, 31),
-                'type_periode': 'mensuelle',
                 'provision_base_kwh': 280.0,
             }
         )
@@ -117,7 +114,6 @@ class TestFacturation(TransactionCase):
                 'souscription_id': souscription_hphc.id,
                 'date_debut': date(2024, 2, 1),
                 'date_fin': date(2024, 2, 29),
-                'type_periode': 'mensuelle',
                 'provision_hp_kwh': 150.0,
                 'provision_hc_kwh': 120.0,
             }
@@ -148,7 +144,6 @@ class TestFacturation(TransactionCase):
                 'souscription_id': self.souscription.id,
                 'date_debut': date(2024, 4, 1),
                 'date_fin': date(2024, 4, 30),
-                'type_periode': 'mensuelle',
                 'energie_hph_kwh': 150.0,
                 'energie_hpb_kwh': 60.0,
                 'energie_hch_kwh': 60.0,
@@ -207,7 +202,6 @@ class TestFacturation(TransactionCase):
                 'souscription_id': souscription_hphc.id,
                 'date_debut': date(2024, 5, 1),
                 'date_fin': date(2024, 5, 31),
-                'type_periode': 'mensuelle',
                 'energie_hph_kwh': 120.0,
                 'energie_hpb_kwh': 80.0,
                 'energie_hch_kwh': 72.0,
@@ -249,7 +243,6 @@ class TestFacturation(TransactionCase):
                 'souscription_id': self.souscription.id,
                 'date_debut': date(2024, 6, 1),
                 'date_fin': date(2024, 6, 30),
-                'type_periode': 'mensuelle',
                 'energie_hph_kwh': 100.0,
                 'energie_hpb_kwh': 50.0,
                 'energie_hch_kwh': 40.0,
@@ -285,7 +278,6 @@ class TestFacturation(TransactionCase):
                 'souscription_id': self.souscription.id,
                 'date_debut': date(2024, 7, 1),
                 'date_fin': date(2024, 7, 31),
-                'type_periode': 'mensuelle',
                 'provision_base_kwh': 250.0,
             }
         )
@@ -307,7 +299,6 @@ class TestFacturation(TransactionCase):
                 'souscription_id': self.souscription.id,
                 'date_debut': date(2024, 8, 1),
                 'date_fin': date(2024, 8, 31),
-                'type_periode': 'mensuelle',
                 'provision_base_kwh': 220.0,
             }
         )
@@ -336,7 +327,6 @@ class TestFacturation(TransactionCase):
                 'souscription_id': self.souscription.id,
                 'date_debut': date(2024, 9, 1),
                 'date_fin': date(2024, 9, 30),
-                'type_periode': 'mensuelle',
                 'provision_base_kwh': 200.0,
             }
         )

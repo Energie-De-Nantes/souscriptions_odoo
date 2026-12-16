@@ -71,7 +71,6 @@
                                 <field name="pdl"/>
                                 <field name="adresse_pdl"/>
                                 <field name="ref_compteur"/>
-                                <field name="numero_depannage" widget="phone"/>
                             </group>
                             <group string="Paiement">
                                 <field name="mode_paiement"/>
@@ -84,7 +83,6 @@
                             <field name="periode_ids">
                                 <list editable="bottom" decoration-info="facture_legacy_ref and not facture_id">
                                     <field name="mois_annee"/>
-                                    <field name="type_periode"/>
                                     <field name="type_tarif_periode" optional="hide"/>
                                     <field name="energie_base_kwh" invisible="type_tarif_periode != 'base'"/>
                                     <field name="provision_base_kwh" invisible="type_tarif_periode != 'base'"/>

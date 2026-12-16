@@ -103,7 +103,6 @@ class SouscriptionChronologieLigne(models.Model):
     # #200 : « colonnes spécifiques optionnelles/masquées par défaut ») —
     # seules les colonnes communes (type_ligne, date, pdl, ref_situation_contractuelle)
     # restent visibles sans réglage de colonnes par l'utilisateur·rice.
-    _CHAMPS_COMMUNS = ('type_ligne', 'date', 'pdl', 'ref_situation_contractuelle')
 
     @api.model
     def _vals_depuis_ligne(self, souscription, ligne):

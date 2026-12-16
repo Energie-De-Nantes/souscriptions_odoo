@@ -203,7 +203,6 @@
                                         <thead>
                                             <tr>
                                                 <th>Période</th>
-                                                <th>Type</th>
                                                 <t t-if="souscription.type_tarif == 'base'">
                                                     <th class="text-end">Énergie Base (kWh)</th>
                                                 </t>
@@ -228,11 +227,6 @@
                                                             <t t-out="periode.date_debut.strftime('%d/%m/%Y') if periode.date_debut else ''"/> -
                                                             <t t-out="periode.date_fin.strftime('%d/%m/%Y') if periode.date_fin else ''"/>
                                                         </small>
-                                                    </td>
-                                                    <td>
-                                                        <span class="badge rounded-pill text-bg-secondary">
-                                                            <t t-out="dict(periode._fields['type_periode'].selection).get(periode.type_periode, periode.type_periode)"/>
-                                                        </span>
                                                     </td>
                                                     <t t-if="souscription.type_tarif == 'base'">
                                                         <td class="text-end">
@@ -440,7 +434,7 @@
                                     </div>
                                     <div class="col-md-6">
                                         <p class="text-muted mb-1">Numéro de dépannage</p>
-                                        <p class="fw-bold"><t t-out="souscription.numero_depannage or '09 726 750 XX'"/></p>
+                                        <p class="fw-bold">09 72 67 50 44</p>
                                     </div>
                                 </div>
                             </div>

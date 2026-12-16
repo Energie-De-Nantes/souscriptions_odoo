@@ -17,7 +17,7 @@ directe du principe d'electricore (ADR-0012).
 
 ## Options écartées
 
-- **AUDIT_REFONTE.md, Option A** (electricore *upsert* `souscription.periode` dans Odoo) :
+- **Audit de la refonte, Option A** (electricore *upsert* `souscription.periode` dans Odoo) :
   viole le read-only-vers-Odoo (electricore ADR-0012) et recouple electricore au schéma Odoo
   (electricore ADR-0016).
 - **Option B** (refonder l'addon sur `sale.order`) : écartée par l'intention « pas de devis,

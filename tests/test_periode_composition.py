@@ -22,7 +22,6 @@ class TestPeriodeComposition(SouscriptionsTestCase):
             'souscription_id': souscription.id,
             'date_debut': date(2024, 1, 1),
             'date_fin': date(2024, 2, 1),
-            'type_periode': 'mensuelle',
         }
         base.update(vals)
         return self.env['souscription.periode'].create(base)

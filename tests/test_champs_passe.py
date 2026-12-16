@@ -38,7 +38,6 @@ class TestLegacyRegulariseePosableAuCreate(SouscriptionsTestCase):
                 'souscription_id': self.souscription_base.id,
                 'date_debut': date(2023, 6, 1),
                 'date_fin': date(2023, 7, 1),
-                'type_periode': 'mensuelle',
                 'facture_legacy_ref': 'FACT-PROD-2023-0999',
                 'provision_base_kwh': 280.0,
                 'legacy_regularisee': True,

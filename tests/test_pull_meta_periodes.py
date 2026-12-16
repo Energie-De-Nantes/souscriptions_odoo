@@ -569,33 +569,24 @@ class TestPullMetaPeriodesService(SouscriptionsTestCase):
 
 @tagged('souscriptions', 'souscriptions_pull_meta', 'post_install', '-at_install')
 class TestPullMetaPeriodesServiceRefresh(SouscriptionsTestCase):
-    def test_appelle_le_flux_une_fois_par_mois_et_ne_cree_rien(self):
-        """AC6 : un appel de flux par mois de la plage ; aucune création même
-        si le flux renvoie une méta pour un (RSC, mois) sans Période
+    def test_ne_cree_rien(self):
+        """AC6 : aucune création même si le flux renvoie une méta sans Période
         existante — la création reste l'apanage du scope facturation."""
         self.souscription_base.ref_situation_contractuelle = 'RSC-00000000000001'
-        meta_janvier = _periode_meta(
-            ref_situation_contractuelle='RSC-00000000000001', debut='2024-01-01', fin='2024-02-01'
-        )
-        meta_fevrier = _periode_meta(
-            ref_situation_contractuelle='RSC-00000000000001', debut='2024-02-01', fin='2024-03-01'
-        )
+        meta = _periode_meta(ref_situation_contractuelle='RSC-00000000000001', debut='2024-01-01', fin='2024-02-01')
         client = MagicMock()
-        client.meta_periodes.side_effect = [flux_electricore([meta_janvier]), flux_electricore([meta_fevrier])]
+        client.meta_periodes.side_effect = [flux_electricore([meta])]
 
         with patcher_client_fabrique(client):
-            creees, rafraichies, inchangees, conservees, erreurs = self.env[
-                'souscription.pull.meta.periodes.service'
-            ].refresh(self.souscription_base, date(2024, 1, 1), date(2024, 2, 15))
+            creees, *_reste = self.env['souscription.pull.meta.periodes.service'].refresh(
+                self.souscription_base, date(2024, 1, 15)
+            )
 
-        self.assertEqual(client.meta_periodes.call_count, 2)
-        client.meta_periodes.assert_any_call(mois='2024-01-01', rsc=['RSC-00000000000001'])
-        client.meta_periodes.assert_any_call(mois='2024-02-01', rsc=['RSC-00000000000001'])
-        self.assertFalse(creees)  # scope refresh : jamais de création
-        periodes = self.env['souscription.periode'].search([('souscription_id', '=', self.souscription_base.id)])
-        self.assertFalse(periodes)
+        client.meta_periodes.assert_called_once_with(mois='2024-01-01', rsc=['RSC-00000000000001'])
+        self.assertFalse(creees)
+        self.assertFalse(self.env['souscription.periode'].search([('souscription_id', '=', self.souscription_base.id)]))
 
-    def test_rafraichit_une_periode_existante_sur_la_plage(self):
+    def test_rafraichit_une_periode_existante(self):
         """AC6 : le scope refresh applique la même politique gardée par
         l'empreinte que pull() aux Périodes déjà amorcées de la plage."""
         self.souscription_base.ref_situation_contractuelle = 'RSC-00000000000001'
@@ -623,7 +614,7 @@ class TestPullMetaPeriodesServiceRefresh(SouscriptionsTestCase):
         with patcher_client_fabrique(client):
             creees, rafraichies, inchangees, conservees, erreurs = self.env[
                 'souscription.pull.meta.periodes.service'
-            ].refresh(self.souscription_base, date(2024, 1, 1), date(2024, 1, 31))
+            ].refresh(self.souscription_base, date(2024, 1, 1))
 
         self.assertEqual(existante.energie_base_kwh, 310.0)
         self.assertEqual(existante.source_hash, 'H2')
@@ -632,12 +623,10 @@ class TestPullMetaPeriodesServiceRefresh(SouscriptionsTestCase):
 
     def test_aucune_souscription_a_rsc_naboutit_pas_a_un_appel_de_flux(self):
         """Même garde fast-fail que pull() : aucune RSC facturable -> aucun
-        flux n'est ouvert, même sur une plage de plusieurs mois."""
+        flux n'est ouvert."""
         client = MagicMock()
         with patcher_client_fabrique(client):
-            self.env['souscription.pull.meta.periodes.service'].refresh(
-                self.souscription_hphc, date(2024, 1, 1), date(2024, 3, 1)
-            )
+            self.env['souscription.pull.meta.periodes.service'].refresh(self.souscription_hphc, date(2024, 1, 1))
         client.meta_periodes.assert_not_called()
 
 

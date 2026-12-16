@@ -371,7 +371,6 @@ class SouscriptionsTestMixin:
             'souscription_id': souscription.id,
             'date_debut': date_debut,
             'date_fin': date_fin,
-            'type_periode': 'mensuelle',
             'jours': jours,
             **defaults,
             **kwargs,  # Les kwargs écrasent les defaults

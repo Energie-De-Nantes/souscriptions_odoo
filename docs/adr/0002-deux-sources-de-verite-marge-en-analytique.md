@@ -10,7 +10,7 @@ réseau, electricore ne stocke pas les prix.
 versionnées par electricore (millésimes, références réglementaires) ; Odoo n'en maintient **aucun
 taux** — il reçoit les montants et les restitue sur la facture. La **seule** taxe gérée dans Odoo est
 la **TVA** (différenciée 5,5 % / 20 %), via `account.tax` + positions fiscales. Ceci **supersède**
-AUDIT_REFONTE.md §4.1 (qui proposait de modéliser accise/CTA en `account.tax` côté Odoo).
+l'audit de la refonte, §4.1 (qui proposait de modéliser accise/CTA en `account.tax` côté Odoo).
 
 **Présentation du TURPE** : visible sur la facture en **ligne informative non comptabilisée**
 (« Dont TURPE fixe / variable… », `display_type='line_note'`) sous la part fixe et la part variable,

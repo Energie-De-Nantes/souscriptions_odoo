@@ -57,7 +57,6 @@ class TestIntegration(TransactionCase):
                 'souscription_id': souscription.id,
                 'date_debut': date(2024, 1, 1),
                 'date_fin': date(2024, 1, 31),
-                'type_periode': 'mensuelle',
                 # Contrat non lissé : la provision est tamponnée sur le mesuré
                 # (energie_*) à la facturation (#234) — on la facture ensuite,
                 # comme tout contrat (ADR 0030 décision 2).
@@ -116,7 +115,6 @@ class TestIntegration(TransactionCase):
                 'souscription_id': souscription.id,
                 'date_debut': date(2024, 2, 1),
                 'date_fin': date(2024, 2, 29),
-                'type_periode': 'mensuelle',
                 # Contrat non lissé : provision tamponnée sur le mesuré à la
                 # facturation (#234). Calendrier 4 cadrans →
                 # energie_hp = HPH+HPB (180), energie_hc = HCH+HCB (120).
@@ -162,7 +160,6 @@ class TestIntegration(TransactionCase):
                 'souscription_id': souscription.id,
                 'date_debut': date(2024, 3, 1),
                 'date_fin': date(2024, 3, 31),
-                'type_periode': 'mensuelle',
                 'provision_base_kwh': 200.0,
             }
         )
@@ -205,7 +202,6 @@ class TestIntegration(TransactionCase):
                     'souscription_id': sous.id,
                     'date_debut': date(2024, 4, 1),
                     'date_fin': date(2024, 4, 30),
-                    'type_periode': 'mensuelle',
                     'provision_base_kwh': 250.0,
                 }
             )
@@ -241,7 +237,6 @@ class TestIntegration(TransactionCase):
                 'souscription_id': souscription.id,
                 'date_debut': date(2024, 1, 1),
                 'date_fin': date(2024, 1, 31),
-                'type_periode': 'mensuelle',
                 'energie_base_kwh': 280.0,
                 'turpe_fixe': 8.5,
                 'turpe_variable': 4.2,
@@ -258,7 +253,6 @@ class TestIntegration(TransactionCase):
                 'souscription_id': souscription.id,
                 'date_debut': date(2024, 2, 1),
                 'date_fin': date(2024, 2, 29),
-                'type_periode': 'mensuelle',
                 'energie_hph_kwh': 180.0,
                 'energie_hch_kwh': 120.0,
             }
@@ -298,7 +292,6 @@ class TestIntegration(TransactionCase):
                 'souscription_id': souscription.id,
                 'date_debut': date(2024, 5, 1),
                 'date_fin': date(2024, 5, 31),
-                'type_periode': 'mensuelle',
                 'provision_base_kwh': 100.0,
             }
         )

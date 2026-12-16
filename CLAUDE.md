@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This is an Odoo addon for managing electricity subscriptions ("Souscriptions") for French energy providers. The codebase targets **Odoo 20**.
 
-The rebuild is guided by `AUDIT_REFONTE.md` and tracked in the GitHub milestone "Refonte Odoo 19" (issues #10–#22). **Division of responsibility**: all domain/métier logic (Enedis flux ingestion, périmètre, energy by cadran, TURPE, accise) lives in [electricore](https://github.com/Energie-De-Nantes/electricore), deployed with a REST API. This Odoo module keeps only legal accounting, price grids, invoicing, the customer portal, and the raccordement workflow. electricore feeds the billing periods via its API.
+**Division of responsibility**: all domain/métier logic (Enedis flux ingestion, périmètre, energy by cadran, TURPE, accise) lives in [electricore](https://github.com/Energie-De-Nantes/electricore), deployed with a REST API. This Odoo module keeps only legal accounting, price grids, invoicing, the customer portal, and the raccordement workflow. electricore feeds the billing periods via its API.
 
 ## Module Architecture
 

@@ -52,18 +52,16 @@ C'est **le même document partout** : impression depuis la facture, pièce joint
 
 **Le réel au réel, la provision au mensualisé.** Un contrat au réel est facturé de sa consommation mesurée. Un contrat mensualisé est facturé chaque mois de sa mensualité prévue, jamais du mesuré du mois ; l'écart s'accumule et attend la [régularisation](regulariser.md).
 
-**Tout se fige à l'ÉMISSION, jamais avant.** C'est LA règle de la maison :
+**On corrige sur la Période, jamais sur la facture.** C'est LA règle de la maison :
 
-- **avant l'émission**, la facture est un brouillon et la Période reste corrigeable. On peut ajuster les quantités, saisir un relevé, corriger une estimation : les lignes de la facture se **recomposent** depuis la Période à l'émission — le brouillon n'est jamais une version gelée en avance ;
-- **à l'émission**, tout gèle d'un coup : les lignes, les relevés justificatifs, la Période elle-même (verrouillée tant que sa facture émise existe). La facture et sa période racontent pour toujours la même histoire ;
-- **après l'émission**, la facture est définitive. Toute correction passe par un **avoir** ou une régularisation — jamais par une remise en brouillon.
+- **avant la facturation**, il n'y a pas de facture du tout. On ajuste les quantités, on saisit un relevé, on corrige une estimation sur la Période, qui affiche le montant prévu ;
+- **au clic « Facturer »**, tout gèle d'un coup : les lignes, les relevés justificatifs, la Période elle-même. La facture et sa période racontent pour toujours la même histoire ;
+- **ensuite**, la facture est définitive. Toute correction passe par un **avoir** ou une régularisation — jamais par une remise en brouillon.
 
 **Le geste commercial a deux maisons.** Pour faire un geste à un·e souscripteur·rice :
 
-- **en quantités ou en jours** : on corrige la Période, avant émission — la facture recomposée suit ;
-- **en euros** : on ajoute une **ligne manuelle** sur le brouillon de facture (une remise, un geste). Elle survit aux recompositions et reste visible telle quelle.
-
-On ne **maquille jamais une ligne générée** : les lignes produites par le module (abonnement, énergie, refacturations, régularisation) ne sont pas modifiables à la main sur la facture — seules les lignes ajoutées par le·la facturiste restent libres. La raison est simple : une ligne générée est le miroir de sa source ; la modifier à la main, c'est mentir sur la source, et la modification serait perdue à la prochaine recomposition.
+- **en quantités ou en jours** : on corrige la Période, avant de facturer ;
+- **en euros** : on ajoute une **refacturation** de nature « Geste commercial » (menu Refacturations, ou onglet du même nom sur le contrat), avec un montant **négatif**. La prochaine facture la reprend, sous son propre titre.
 
 **L'avoir s'écrit à la main.** Un avoir corrige une facture émise : il est rédigé entièrement par le·la facturiste, lié à sa facture source pour la traçabilité, et **jamais régénéré** depuis la Période — recomposer un avoir écraserait la correction humaine qu'il porte. (Le chèque énergie, lui, ne réduit pas la facture : il la *paie* en partie — voir [encaisser.md](encaisser.md).)
 
@@ -73,17 +71,17 @@ On ne **maquille jamais une ligne générée** : les lignes produites par le mod
     Les factures émises avant la bascule dans ce système ont été migrées et portent la coche **« Origine legacy »** — un filtre d'affichage pour les distinguer d'un coup d'œil des factures natives. Certains contrats mensualisés portent aussi des **périodes d'ouverture** : des Périodes reconstituées pour les mois facturés dans l'ancien système, qui portent le facturé (provision, jours) et la référence de la facture d'origine, mais **aucun document comptable ici** — la vraie facture vit dans l'ancien système. Les mois déjà soldés avant la bascule sont marqués « régularisée (legacy) » et ne réapparaîtront jamais dans une régularisation.
 
 !!! question "🤖 À valider avec vous"
-    - Le geste commercial a deux maisons : en euros, une ligne manuelle sur le brouillon (qui survit aux recompositions) ; en jours ou en quantités, une correction de la Période avant émission. On ne retouche jamais une ligne générée. Cette discipline vous convient ?
+    - Le geste commercial a deux maisons : en euros, une refacturation « Geste commercial » ; en jours ou en quantités, une correction de la Période avant de facturer. On ne retouche jamais une facture. Cette discipline vous convient ?
     - La facture affiche TOUS les index utilisés, y compris les estimés (étiquetés), et le même relevé apparaît en fin d'un mois et en début du suivant. Cette transparence-là est bien celle attendue par vos usager·ères ?
 
 ## Sous le capot
 
 Modèles et gabarits :
 
-- [`models/core/souscription_periode.py`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/models/core/souscription_periode.py) — `souscription.periode` : snapshot contractuel, énergies par cadran, verdicts (`qualite`, `statut_communication`), `_quantite_facturee()` (mesuré vs provision tamponnée), `_composer_lignes()` (sections, unités kWh/jours, puissance moyenne affine, flag `souscription_ligne_generee`), verrou d'écriture quand la facture est émise, champs legacy (`facture_legacy_ref`, `legacy_regularisee`).
+- [`models/core/souscription_periode.py`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/models/core/souscription_periode.py) — `souscription.periode` : snapshot contractuel, énergies par cadran, verdicts (`qualite`, `statut_communication`), `_quantite_facturee()` (mesuré vs provision tamponnée), `_composer_lignes()` (sections, unités kWh/jours, puissance moyenne affine), verrou d'écriture quand la facture est émise, champs legacy (`facture_legacy_ref`, `legacy_regularisee`).
 - [`models/core/souscription_releve.py`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/models/core/souscription_releve.py) — le Relevé, enfant figé de la Période, projeté sur la facture.
-- [`models/core/souscription_refacturation.py`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/models/core/souscription_refacturation.py) — `souscription.refacturation` : état dérivé, `en_attente`, prestation taxée / indemnité hors TVA.
-- [`models/core/account_move.py`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/models/core/account_move.py) (`origine_legacy`, re-génération à l'émission, refus de remise en brouillon) et [`models/core/account_move_line.py`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/models/core/account_move_line.py) (lignes générées non modifiables, lignes manuelles libres).
+- [`models/core/souscription_refacturation.py`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/models/core/souscription_refacturation.py) — `souscription.refacturation` : état dérivé, `en_attente`, prestation taxée / indemnité hors TVA / geste commercial.
+- [`models/core/account_move.py`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/models/core/account_move.py) (`origine_legacy`, émission, demande d'envoi, refus de remise en brouillon).
 - [`reports/facture_energie_template.xml`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/reports/facture_energie_template.xml) — le gabarit PDF dédié (PDL, mix, TURPE/mensualisation, justificatif des relevés).
 - [`views/core/souscriptions_periode_views.xml`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/views/core/souscriptions_periode_views.xml) — l'écran « Périodes de facturation », ses filtres et regroupements par verdict.
 

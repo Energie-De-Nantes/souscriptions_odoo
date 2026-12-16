@@ -163,3 +163,37 @@ irréversible dès la première écriture postée (`account.journal.write()` ref
 `restrict_mode_hash_table` dès qu'un `inalterable_hash` existe sur le journal). S'applique
 à chaque base qui facture réellement, `souscriptions_prodlocal` comprise — jamais aux bases
 de test/démo, qui doivent garder `button_draft()` disponible.
+
+## Amendement (#407) — plus de brouillon : la Période est le seul espace d'édition
+
+*Renverse la décision 1. La décision 2 tient : l'émission reste l'unique événement de gel.*
+
+Le brouillon d'`account.move` comme espace d'édition obligeait à tenir deux endroits
+synchronisés, la Période et la facture : recomposition au fil de l'eau depuis cinq points
+d'entrée, provenance des lignes, gardes, clés de contexte. Depuis #405 et #406 la Période
+suffit : on y corrige les quantités ou on y écrit les lignes. Le PRD #403 tranche donc
+autrement : **on corrige sur la Période, la facture est purement comptable.**
+
+1. **Une facture d'énergie naît émise.** `souscription._facturer` fait tout dans une
+   transaction par contrat, dans cet ordre : garde de la pile, tampon de provision, lignes et
+   Refacturations, création, comptabilisation, solde de la Régularisation, chèque énergie,
+   demande d'envoi. Période et relevés se verrouillent parce que la facture **existe**.
+   `account.move._post` n'est plus surchargé : rien d'autre n'émet une facture d'énergie.
+2. **Tout ou rien par contrat.** À la moindre erreur, rien n'est émis pour lui, ses
+   Refacturations restent en file, et les Périodes tentées rejoignent la pile « À la main »
+   avec le message. Un essai par clic : la relance efface l'échec, la signature aussi, et un
+   échec ne se signe jamais d'avance (il serait retenté sans fin).
+3. **L'envoi est une demande, écrite dans la transaction qui émet** (`sending_data`), exécutée
+   par le cron natif `account.ir_cron_account_move_send`. Avant le commit, rien n'est parti ;
+   après, la demande survit à tout. `is_move_sent` dit ce qui est vraiment parti : il retombe
+   si l'adresse manque ou si le serveur mail refuse.
+4. **Une facture d'énergie émise ne repasse pas en brouillon et ne s'annule pas.** La garde
+   native `_check_draftable` le refuse pour LA facture d'une Période ou d'une Régularisation.
+   C'est la même règle que le hash du journal (amendement #268), qui reste à activer : lui
+   seul est opposable. Avoirs et factures corrigées gardent le comportement natif.
+
+**Écarté** : laisser `button_draft` ouvert tant que le hash n'est pas actif (la facture est
+déjà chez le·la souscripteur·rice, la retoucher la ferait diverger de l'exemplaire reçu) ;
+rendre la Période facturable à nouveau après annulation (deuxième voie de correction à côté de
+l'avoir et de la régularisation) ; envoyer dans la transaction qui émet (un mail ne s'annule
+pas) ; un statut d'envoi maison (le champ natif suffit, une fois rendu exact).

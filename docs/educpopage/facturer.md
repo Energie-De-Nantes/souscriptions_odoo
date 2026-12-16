@@ -31,7 +31,7 @@ groupée en quatre phases. Chaque ligne annonce la couleur : prête, faite, ou
 « Bloquée par : … » avec le nom des étapes qui lui manquent — pas besoin de
 connaître l'enchaînement par cœur. Deux boutons par ligne :
 
-- **Lancer** : agir (déclencher un rapatriement, créer ou émettre les factures) ;
+- **Lancer** : agir (déclencher un rapatriement, facturer) ;
 - **Voir** : ouvrir la liste concernée pour contrôler (les périodes du mois, les
   factures du mois, les refacturations…).
 
@@ -51,18 +51,13 @@ les lignes douteuses (le contenu de cette relecture est détaillé dans
 
 **Facturer** — le cœur du geste :
 
-1. **Créer factures** : le clic pose l'intention et rend la main — un automate
-   crée les brouillons en tâche de fond, un par un.
-2. **Gestes commerciaux** : la dernière fenêtre pour ajuster une facture
-   (remise, geste) avant le gel de l'émission. C'est une porte : on la referme
-   consciemment.
-3. **Émettre factures** : même mécanique de tâche de fond — les brouillons
-   deviennent des factures définitives.
-4. **Mot du mois** : la porte éditoriale — on décide du texte qui accompagne
+1. **Mot du mois** : la porte éditoriale — on décide du texte qui accompagne
    les factures du mois (même vide, c'est une décision).
-5. **Envoyer factures** : l'envoi par mail des factures émises pas encore
-   parties ; les échecs restent en reste-à-faire et se reprennent au clic
-   suivant. Le détail de l'envoi gouverné vit dans [mails](mails.md).
+2. **Facturer** : un seul clic crée, émet et envoie. Il s'ouvre quand les deux
+   vérifications et le mot du mois sont validés.
+
+Il n'y a **pas de facture brouillon** : tout se corrige avant, sur la Période
+(voir [facture](facture.md)). Une facture émise est définitive.
 
 **Solder** — **Régulariser les clôtures** (voir [regulariser](regulariser.md), section « La
 sortie d'un·e usager·ère ») et **Préparer les prélèvements** (voir
@@ -70,21 +65,25 @@ sortie d'un·e usager·ère ») et **Préparer les prélèvements** (voir
 
 ### Les tâches de fond : le clic demande, l'automate fait
 
-Sur « Créer factures » et « Émettre factures », le clic ne dit jamais « fait ».
-Il pose une demande, l'écran rend la main, et un automate traite le lot facture
-par facture — il survit même à un redémarrage du serveur. Ce qui fait foi,
-c'est le **compteur reste-à-faire** de l'étape : tant qu'il n'est pas à zéro,
-le travail continue ou attend. À la fin de la passe, une notification prévient
-la personne qui a cliqué, et le récapitulatif (réussites, échecs, durée) est
-posté au journal. Si une facture échoue, l'erreur s'écrit sur la fiche du
-contrat ou de la facture fautive — jamais un échec n'arrête le reste du lot.
-Corriger la cause, recliquer : seuls les échecs sont repris.
+Sur « Facturer », le clic ne dit jamais « fait ». Il pose une demande, l'écran
+rend la main, et un automate traite les contrats un par un — il survit même à un
+redémarrage du serveur, sans jamais facturer deux fois. Ce qui fait foi, c'est le
+**compteur reste-à-faire** de l'étape. À la fin, une notification prévient la
+personne qui a cliqué, et le récapitulatif est posté au journal.
+
+Si un contrat échoue, rien n'est émis pour lui : sa période rejoint la pile
+**« À la main »** avec le message, et les autres continuent. Corriger la cause,
+recliquer : seul ce qui manque est repris.
+
+Les mails partent ensuite, tout seuls. Une facture émise mais pas partie (pas
+d'adresse, refus du serveur mail) se voit dans le compteur **« À envoyer »** ;
+corriger l'adresse et recliquer « Facturer » la renvoie, elle seule.
 
 ### Le bandeau de compteurs
 
-En haut de la fiche Campagne, six compteurs cliquables suivent l'entonnoir du
+En haut de la fiche Campagne, des compteurs cliquables suivent l'entonnoir du
 mois : **Périmètre** (les contrats concernés), **À tirer**, **À facturer**,
-**Facturées** (brouillons créés), **Émises**, et le **Total émis TTC**. Chaque
+**À la main**, **Émises**, **À envoyer**, et le **Total émis TTC**. Chaque
 compteur ouvre la liste correspondante — c'est le thermomètre du mois.
 
 ### Notes et journal
@@ -97,22 +96,19 @@ compteur ouvre la liste correspondante — c'est le thermomètre du mois.
   récapitulatif signé, avec des liens vers les fiches concernées.
 
 !!! question "🤖 À valider avec vous"
-    - À la création, la campagne tire seule les données ; mais créer et émettre
-      les factures restent des clics humains, gardés par vos portes de
-      vérification. La frontière « la machine tire, l'humain engage » est-elle
+    - À la création, la campagne tire seule les données ; mais facturer
+      reste un clic humain, gardé par vos portes de vérification. La frontière « la machine tire, l'humain engage » est-elle
       la bonne pour vous ?
-    - « Créer / Émettre les factures » lance un travail de fond : le clic ne
-      dit pas « fait », c'est le compteur reste-à-faire qui fait foi, et
-      l'erreur d'une facture se lit sur la fiche fautive, pas dans un journal
-      central. Cette façon de suivre l'avancement vous parle ?
+    - « Facturer » lance un travail de fond : le clic ne dit pas « fait »,
+      c'est le compteur reste-à-faire qui fait foi, et l'erreur d'un contrat
+      se lit dans la pile « À la main ». Cette façon de suivre l'avancement vous parle ?
 
 ## Les règles du jeu
 
 - **Une campagne par mois révolu.** On ne facture jamais un mois en cours ; la
   campagne d'un mois ne peut être créée qu'une fois ce mois terminé.
 - **Portes dures, portes douces.** Certaines étapes sont verrouillées tant que
-  leurs prérequis ne sont pas faits (créer, émettre, envoyer, préparer les
-  prélèvements) : impossible de les forcer, c'est l'objet même des portes de
+  leurs prérequis ne sont pas faits (facturer, préparer les prélèvements) : impossible de les forcer, c'est l'objet même des portes de
   vérification. D'autres indiquent seulement l'ordre conseillé (les
   rapatriements, régulariser les clôtures) : un passage dans le désordre se
   rattrape au passage suivant, jamais bloqué pour l'humain.
@@ -122,21 +118,16 @@ compteur ouvre la liste correspondante — c'est le thermomètre du mois.
   humain.
 - **Les vérifications se valident à la maille du mois.** Une porte couvre toute
   la campagne — on ne pointe pas période par période.
-- **Rien ne gèle avant l'émission.** Périodes et brouillons restent
-  corrigeables jusqu'au clic « Émettre » ; après, la facture est définitive et
-  toute correction passe par un avoir ou une régularisation (voir [facture](facture.md)
-  et [regulariser](regulariser.md)).
-- **Émettre et envoyer sont deux gestes distincts.** Émettre est le gel
-  comptable ; envoyer est de la communication, gardée par la porte « Mot du
-  mois » — une adresse mail invalide ne peut jamais faire échouer l'émission
-  d'un lot.
-- **Un échec n'emporte jamais le lot.** Chaque facture est traitée séparément ;
-  un reclic ne reprend que les échecs, jamais de doublon sur ce qui est déjà
-  fait.
-- **Chemin de secours hors campagne** : sur une sélection de Souscriptions, le
-  menu **Actions** propose « Créer les périodes du mois précédent » puis
-  « Créer factures » — le geste manuel unitaire quand une situation sort du
-  cadre.
+- **On corrige avant, sur la Période.** Elle reste modifiable jusqu'au clic
+  « Facturer » ; après, la facture est définitive et toute correction passe par
+  un avoir ou une régularisation (voir [facture](facture.md) et
+  [regulariser](regulariser.md)).
+- **Une adresse mail invalide n'empêche jamais d'émettre.** La facture est émise,
+  et reste « à envoyer ».
+- **Un échec n'emporte jamais les autres.** Chaque contrat est traité séparément ;
+  un reclic ne refait jamais ce qui est déjà fait.
+- **Les retards se rattrapent.** Un mois resté en attente est facturé avec le
+  suivant, dans l'ordre. Un mois d'avance attend sa propre campagne.
 
 !!! question "🤖 À valider avec vous"
     - Les vérifications (périodes, refacturations) se valident pour tout le
@@ -146,8 +137,8 @@ compteur ouvre la liste correspondante — c'est le thermomètre du mois.
       émerge.)
     - Point en chantier, honnêtement : l'inaltérabilité des factures (le
       hachage anti-fraude) est un réglage à activer à la main sur le journal
-      de ventes en production. Sans lui, une remise en brouillon reste
-      techniquement possible. Le geste est documenté — qui le fait, et quand ?
+      de ventes en production. Le module refuse de retoucher une facture
+      émise, mais seul ce réglage le prouve. Le geste est documenté — qui le fait, et quand ?
 
 ## Sous le capot
 
@@ -164,10 +155,8 @@ compteur ouvre la liste correspondante — c'est le thermomètre du mois.
 - **Crons** :
   [data/ir_cron_amorcage_campagne.xml](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/data/ir_cron_amorcage_campagne.xml)
   (la campagne naît tirée, filet quotidien),
-  [data/ir_cron_vidange_creer_factures.xml](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/data/ir_cron_vidange_creer_factures.xml)
-  et
-  [data/ir_cron_vidange_emettre_factures.xml](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/data/ir_cron_vidange_emettre_factures.xml)
-  (vidange par paquets, reprise après redémarrage).
+  [data/ir_cron_travail_campagne.xml](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/data/ir_cron_travail_campagne.xml)
+  (facturation et clôtures par paquets, reprise après redémarrage).
 - **ADRs** :
   [0025 — matrice à prérequis et porte de vérification à la maille campagne](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/docs/adr/0025-campagne-facturation-dag-rollup-porte-verif-maille-campagne.md),
   [0035 — étapes lourdes en tâche de fond : l'étape persiste une intention, le cron vidange](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/docs/adr/0035-campagne-etapes-lourdes-tache-de-fond-intention-vidange.md),

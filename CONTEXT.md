@@ -89,19 +89,20 @@ le flux Enedis manque, *gestes commerciaux*, ajustements. À l'**émission** de 
 **facturé** — l'*énergie facturée* par cadran, jours, puissance, taxes, relevés-justificatifs —
 est **figé** (historisation) et lié à la facture ; son **mesuré** (énergies par cadran, verdicts, coûts réseau
 servis par electricore) reste **vivant** : electricore fait foi et le raffine à tout moment, y
-compris après facturation. Porte
+compris après facturation. C'est le **seul endroit où l'on corrige** : la *Facture* n'existe qu'émise. Porte
 ce qui est **facturé** — pas une copie du coût réseau ; la marge se calcule à la demande côté
 analytique en rejouant electricore. Elle est la **source analytique** typée : ses champs se lisent
 et s'agrègent **directement**, jamais reconstruits depuis les lignes de facture (`ligne → produit →
-catégorie`) ; la *Facture* en est une **projection** (dérive manuelle bornée tolérée, ADR 0014).
+catégorie`) ; la *Facture* en est la **projection** (ADR 0014).
 _Éviter_ : méta-période (concept amont, côté electricore), mois ; « instantané fidèle » (la Période
 est un brouillon facturable, pas une copie figée d'electricore).
 
 **Pile « À la main »** :
 Les *Périodes* qui sortent du cas nominal, avec leur **raison** (contrat facturé à la main, aucune
-donnée Enedis, conso incalculable, PDL différent, lissé sans provision) et quoi faire. Les raisons
-sont **recalculées**, jamais saisies. Une Période en sort quand la cause disparaît, ou quand
-quelqu'un la **signe** avec une explication ; une raison nouvelle l'y remet. Elle ne peut pas être
+donnée Enedis, conso incalculable, PDL différent, lissé sans provision, échec de la facturation)
+et quoi faire. Les raisons sont **recalculées**, jamais saisies. Une Période en sort quand la cause
+disparaît, ou quand quelqu'un la **signe** avec une explication ; une raison nouvelle l'y remet. Un
+**échec de facturation** garde le message de l'erreur et s'efface à la relance suivante. Elle ne peut pas être
 facturée et **ne retient pas** les autres. Chaque contrat du périmètre a sa Période du mois, même
 sans donnée Enedis (qualité *Aucune donnée*).
 On y corrige les quantités (énergie, jours, puissance : les prix restent calculés), ou on écrit
@@ -118,9 +119,8 @@ régularisé d'un contrat *lissé*, dont la facture vit dans l'ancien système (
 dans le même périmètre qu'une Période facturée normale (régularisation #20). Une facture legacy est déjà
 **créée et émise** dans l'ancien système : la Période d'ouverture est donc **terminale** — statut
 `émise` — dans le **statut de facturation** dérivé par la *Campagne* (à tirer → à facturer →
-facturée → émise, cf. *Campagne de facturation*), exclue des deux reste-à-faire (créer, émettre)
-comme `creer_factures()` l'excluait déjà de la création (#284).
-_Éviter_ : la classer `à facturer` (bloque « Créer factures » et « Émettre factures » à vie, #284).
+émise, cf. *Campagne de facturation*) et n'est jamais facturée une seconde fois (#284).
+_Éviter_ : la classer `à facturer` (bloque « Facturer » à vie, #284).
 
 **Période de clôture** :
 La *Période* d'une *Souscription* sortie qui contient sa `date_fin` (dernier jour servi, ADR 0031) —
@@ -201,7 +201,7 @@ les termes du glossaire electricore, portés **tels quels** (accents compris) su
 (ADR 0020 : noms *et valeurs* du contrat). Concept **amont** : le rollup depuis la nature des
 relevés bornants (pire-gagne) appartient à electricore (son ADR-0033) ; côté addon le·la
 *facturiste* le **lit**, ne le calcule ni le modifie. Une période *incalculable* est créée quand
-même (brouillon facturable, cf. *Période*). Jumeau : **statut de communication**
+même et rejoint la *Pile « À la main »*. Jumeau : **statut de communication**
 (communicante / non communicante), même provenance, même statut readonly.
 _Éviter_ : `data_complete` (l'ancien drapeau binaire qu'il remplace) ; confondre avec la **nature**
 d'un *Relevé* (réel/estimé au grain relevé — la qualité est le verdict au grain *période*) ;
@@ -280,24 +280,19 @@ est une question de **borne de bascule**, hors de ce module (`souscriptions_migr
 
 **Facture** :
 Le document comptable légal (`account.move`, *facture d'énergie*) émis à partir d'une *Période*
-qu'il référence (`periode_id`). Vit en deux temps. **Brouillon** : l'espace de travail du·de la
-*facturiste* — ses lignes **générées** sont le miroir en lecture seule de la source (*Période*,
-*Régularisation*, *Refacturations* rassemblées), régénérées tant qu'elle bouge ; ses lignes
-**manuelles** (*gestes commerciaux* en euros, corrections) s'y ajoutent et **survivent à la
-régénération**. Rien ne gèle au brouillon — la *Période* reste corrigeable. **Émise** :
-l'émission est l'**unique événement de gel** — elle re-génère une dernière fois (la source fait
-foi à l'instant T), fige le facturé, verrouille la *Période* et ses *Relevés*, impute le *chèque
-énergie* — et la facture devient **définitive** : la correction passe par un avoir ou une
-*Régularisation*, jamais par un retour en brouillon (inaltérabilité par hachage, configurée au
-journal de ventes au déploiement). Une *Période* est dite **facturée** dès qu'une *Facture* la
-référence, **émise** quand cette facture l'est. Seules les *Périodes* dont la *Facture* est
-**émise** sont visibles du·de la *souscripteur·rice* au *Portail* — un brouillon de facture ne
-fuite jamais côté usager.
-_Éviter_ : confondre « facturée » (une facture existe) et « émise » (facture finalisée) ;
-**pré-facture** (rejetée : le brouillon d'`account.move` **est** l'espace intermédiaire
-d'édition — jamais de deuxième couche) ; éditer une ligne **générée** (les quantités se
-corrigent à la source, les euros par ligne manuelle) ; supprimer le brouillon pour « défiger »
-(rien n'est figé avant l'émission).
+qu'il référence (`periode_id`), ou d'une *Régularisation*. **Naît émise** : créer, émettre et
+mettre en envoi sont une seule opération par contrat (ADR 0032 amendé, #407). Il n'y a pas de
+facture avant le jour de la facturation, et **jamais de brouillon** : on corrige sur la *Période*.
+L'émission est l'**unique événement de gel** — elle fige le facturé, verrouille la *Période* et ses
+*Relevés*, impute le *chèque énergie*. Tout ou rien : en cas d'erreur, rien n'est émis et la
+Période rejoint la *Pile « À la main »*. Émise, la facture est **définitive** : la correction passe
+par un avoir ou une *Régularisation*, jamais par un retour en brouillon ni une annulation
+(inaltérabilité par hachage, configurée au journal de ventes au déploiement). Seules les *Périodes*
+facturées sont visibles du·de la *souscripteur·rice* au *Portail*.
+**Émise** n'est pas **envoyée** : sans adresse mail, ou si le serveur mail la refuse, elle reste
+*à envoyer*, visible comme telle, et repart à la relance.
+_Éviter_ : **brouillon de facture**, **pré-facture** (n'existent pas) ; « facturée » et « émise »
+comme deux états distincts (c'est le même fait) ; retoucher une facture émise.
 
 **Avoir** :
 Le document comptable (`account.move`, `out_refund`) par lequel le·la *facturiste* corrige une
@@ -442,39 +437,36 @@ contrat).
 Ajustement par le·la *facturiste* de ce qui est **facturé** à un·e souscripteur·rice pour raison
 commerciale (ex. : RES oubliée non encore traitée par Enedis → jours facturés réduits), assumé
 comme distinct de la réalité *physique* mesurée par electricore. Deux maisons selon sa langue :
-en **quantités/jours**, il s'applique à la *Période* (tant qu'elle n'est pas gelée) ; en
-**euros**, c'est une **ligne manuelle** du brouillon de *Facture* — traçable telle quelle sur la
-facture émise.
-Sur la *Campagne*, une **porte** « Gestes commerciaux » garde l'**émission** : le·la *facturiste*
-confirme les avoir appliqués avant le gel.
-_Éviter_ : maquiller une ligne **générée** ou une quantité pour porter une remise en euros (le
-geste reste une ligne identifiable).
+en **quantités/jours**, il s'applique à la *Période* (tant qu'elle n'est pas facturée) ; en
+**euros**, c'est une *Refacturation* de nature **geste**, saisie à la main (montant négatif), que
+la prochaine *Facture* rassemble sous sa propre section.
+_Éviter_ : maquiller une quantité pour porter une remise en euros (le geste reste une ligne
+identifiable).
 
-**Refacturation (Enedis)** :
-En-cours refacturable d'origine **Enedis** que le fournisseur **refacture** au·à la
-*souscripteur·rice* (`souscription.refacturation`). Porte une *Référence de contenu*, un *Code
+**Refacturation** :
+En-cours que la prochaine *Facture* d'un·e *souscripteur·rice* reprend, le plus souvent
+d'origine **Enedis** (`souscription.refacturation`). Porte une *Référence de contenu*, un *Code
 Enedis*, un libellé, un prix et une quantité. **Indépendante de la _Période_** : ce n'est pas un fait mensuel mais un en-cours rattaché à
 un·e *souscripteur·rice*, qu'une *Facture* **rassemble** au moment de la facturation (plusieurs
 *Refacturations* par *Facture*).
-Deux **natures** :
+Trois **natures** :
 - **prestation** — service **taxé** (mise en service, déplacement, changement de puissance…) ;
 - **indemnité** — pénalité due par Enedis (p. ex. coupure), **hors champ TVA**, au **bénéfice** de
-  l'usager·ère (montant pouvant être négatif).
+  l'usager·ère (montant pouvant être négatif) ;
+- **geste** — *Geste commercial* en euros, sans contrepartie Enedis, saisi à la main.
 La *nature* (et le *tarif solidaire*) choisit le *Produit de facturation*, qui porte le compte et la
-TVA (la TVA suit le produit, ADR 0009 §5). Distincte du *Geste commercial* (ajustement *à la baisse*
-sans contrepartie réseau) : une *Refacturation* a une contrepartie Enedis identifiée.
+TVA (la TVA suit le produit, ADR 0009 §5).
 **États** (du point de vue du·de la *facturiste*) : **à refacturer** (défaut — dans la file, balayée
 par la facturation automatique), **en attente** (retirée de la file *à la main* sur un doute, donc
-**exclue** de la facturation automatique jusqu'à levée), **facturée** puis **émise** (cf. *Facture* —
-dès qu'une *Facture* la rassemble, resp. une fois finalisée). C'est la **responsabilité du·de la
-_facturiste_** de vérifier les *Refacturations* (montants élevés en priorité) **avant** de créer les
-factures : il n'y a pas de garde-fou bloquant.
+**exclue** de la facturation automatique jusqu'à levée), **émise** (une *Facture* la porte). C'est la **responsabilité du·de la
+_facturiste_** de vérifier les *Refacturations* (montants élevés en priorité) **avant** de
+facturer : il n'y a pas de garde-fou bloquant.
 _Éviter_ : **« prestation » pour désigner l'ensemble** (c'est une *nature*, pas l'umbrella — dire
-*Refacturation*) ; « presta » seule ; *service* ; confondre avec un *Geste commercial* ; **« en attente »
+*Refacturation*) ; « presta » seule ; *service* ; **« en attente »
 pour la file par défaut** (c'est *à refacturer*).
 
 **Référence de contenu** :
-La clé d'identité d'une *Refacturation* (champ `reference`, libellé « Référence (electricore) »),
+La clé d'identité d'une *Refacturation* (champ `reference` ; un geste prend un numéro de séquence),
 **fabriquée par electricore** à partir du contenu de la ligne (contrat `prestations` v1, cf.
 Energie-De-Nantes/electricore#590 et `docs/contrat-prestations.md` côté electricore). Ce n'est
 **pas** une référence Enedis : le flux F15 n'a **aucun identifiant de ligne**. Le champ porte le
@@ -492,14 +484,14 @@ facturation* est son tableau de bord — le pendant, côté facturation, du kanb
 **Campagne de facturation** :
 Le tableau de bord mensuel du·de la *Facturiste* (`souscription.campagne.facturation`), pendant
 du kanban de *raccordement*. **Un enregistrement par mois** : orchestre les étapes de la
-facturation du mois — pulls electricore (méta-périodes, prestations F15), vérifications, création
-puis émission des factures — sous forme de **matrice à prérequis**, un **DAG d'étapes fixes**
+facturation du mois — pulls electricore (méta-périodes, prestations F15), vérifications,
+facturation — sous forme de **matrice à prérequis**, un **DAG d'étapes fixes**
 (pas une file linéaire : le sync F15 et le pull méta-périodes sont indépendants). Chaque étape
 affiche un **reste-à-faire dérivé** des données là où le signal existe (périodes tirées, factures
-créées/émises) et une **porte de validation manuelle** là où il manque (vérifs) : la campagne ne
+émises) et une **porte de validation manuelle** là où il manque (vérifs) : la campagne ne
 porte **aucun** drapeau de vérification sur les *Périodes* ni les *Refacturations* — elle reste
 une fine couche d'orchestration au-dessus d'états **dérivés**. Draine un **statut de facturation
-par souscription** dérivé à **zéro champ** (à tirer → à facturer → facturée → émise). Porte des
+par souscription** dérivé à **zéro champ** (à tirer → à facturer → émise, ou *à la main*). Porte des
 **notes** dont certaines, marquées « à reporter », renaissent en **prérequis (rappel doux, non
 bloquant)** de la campagne suivante à sa création — les validations manuelles et ces notes sont
 le seul état vraiment **persisté**, l'historique n'étant que la liste des campagnes passées. Le
@@ -509,17 +501,15 @@ modèle `souscription.etat`) est supprimé (#180) : c'était un reliquat pré-Ca
 transitionné par la logique métier — le statut dérivé ci-dessus est désormais le seul vocabulaire
 vivant.
 
-Les deux étapes lourdes à l'échelle du parc (**créer** puis **émettre** les factures, mesurées à
-81 s et 161 s sur 810 factures — cette dernière tuée par `limit_time_real`) s'exécutent en
-**tâche de fond** : le bouton **demande**, il ne fait plus (ADR 0035, amende ADR 0025) — un cron
-`ir.cron` natif vidange la liste de travail par paquets (API de progression, `_commit_progress`,
-replanification ASAP), sous l'identité du·de la *Facturiste* demandeur·se, sans file de jobs ni
-dépendance ajoutée. Le succès continue de se lire **uniquement** dans le reste-à-faire dérivé de
-l'étape, jamais dans le fait d'avoir été lancée : `lance` (étapes de type *action*) devient une
-**intention** posée au clic, pas un accompli. Le **point d'échec** va au chatter de
-l'enregistrement fautif (souscription, période, facture) ; le **récapitulatif de passe** (comptes,
-lignes d'erreur liées, durées) va au **journal de la Campagne** (chatter) — le toast/bus reste le
-retour immédiat, jamais la trace.
+**« Facturer »** est une seule étape, derrière les deux vérifications et la porte « Mot du mois »
+(les mails partent avec) : elle crée, émet et met en envoi, contrat par contrat, jusqu'au mois de
+la campagne compris — un mois en retard est rattrapé, un mois d'avance attend le sien. Comme les
+clôtures, elle s'exécute en **tâche de fond** : le bouton **demande** (`en_cours`), un cron
+`ir.cron` travaille par paquets, un commit par contrat, sous l'identité du·de la *Facturiste* qui a
+cliqué (ADR 0035 amendé). Recliquer relance ce qui a échoué et renvoie ce qui n'est pas parti,
+jamais ce qui est fait. Le succès se lit dans le reste-à-faire dérivé. L'**échec** va à la *Pile
+« À la main »* ; le **récapitulatif** va au **journal de la Campagne** (chatter) — le toast/bus
+reste le retour immédiat, jamais la trace.
 
 **La campagne naît tirée** (ADR 0036, amende ADR 0025) : sa création — gardée par un invariant dur
 **« mois strictement révolu »** (`UserError` sinon) — **amorce seule les trois pulls** (sorties C15,
@@ -531,19 +521,19 @@ portes** — l'automate ne franchit jamais une vérif, ne crée/n'émet jamais d
 mois. Les erreurs par souscription (mapping, contrainte) vont au **chatter de la souscription fautive**,
 chemin manuel **comme** automate ; la fin de passe émet un récapitulatif bus (comptes, **durées par étape**,
 erreurs). Le catalogue des étapes (`ETAPES_CAMPAGNE`) est l'**interface complète du DAG** — chaque entrée
-déclare tout ce qu'est son étape (phase, dureté de porte, méthode d'amorçage, stratégie de vidange,
+déclare tout ce qu'est son étape (phase, dureté de porte, méthode d'amorçage, travail de fond,
 drill-down), le moteur est générique (zéro branche par étape). Les étapes se lisent en **quatre phases** :
 **Tirer / Vérifier / Facturer / Solder**.
 _Éviter_ : **cycle de facturation** pour l'instance (c'est la *récurrence* / le nom du menu, pas
 l'enregistrement mensuel) ; **pipeline linéaire** (les étapes forment un DAG) ; instrumenter les
 *Périodes* / *Refacturations* d'un drapeau « vérifiée » (la vérif est une porte à la maille
-campagne) ; confondre `lance` (une intention posée au clic) avec `fait` (un accompli dérivé des
+campagne) ; confondre `en_cours` (une intention posée au clic) avec `fait` (un accompli dérivé des
 données, ADR 0035) ; croire que l'automate d'amorçage crée ou émet des factures (il ne fait que les
 **trois pulls**, s'arrête aux portes).
 
 **Périmètre de campagne** (souscriptions concernées par le mois M) :
 L'ensemble des *Souscriptions* qu'une *Campagne de facturation* du mois M doit traiter — base de
-tous ses **reste-à-faire** dérivés (pull, création, émission). Défini par **recouvrement de
+tous ses **reste-à-faire** dérivés (pull, facturation). Défini par **recouvrement de
 l'intervalle de service avec M**, calculé sur les **dates propres** de la Souscription : RSC
 acquise **et** `date_debut ≤ dernier jour de M` **et** (`date_fin` vide **ou** `date_fin ≥ premier
 jour de M`). C'est **historique et figé** par le mois — à distinguer de l'état *En service* qui est

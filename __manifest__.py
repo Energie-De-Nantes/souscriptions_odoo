@@ -1,6 +1,6 @@
 {
     'name': 'Souscriptions Électricité',
-    'version': '20.0.1.27.0',
+    'version': '20.0.1.28.0',
     'depends': ['base', 'mail', 'contacts', 'account', 'portal'],
     'author': 'Virgile Daugé',
     'category': 'Energy',

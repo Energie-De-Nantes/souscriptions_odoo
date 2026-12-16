@@ -52,7 +52,7 @@
                                 </tr>
                                 <tr>
                                     <td>Puissance souscrite</td>
-                                    <td class="num"><span t-field="souscription.puissance_souscrite"/> kVA</td>
+                                    <td class="num"><span t-field="souscription.puissance_affichee"/></td>
                                 </tr>
                                 <tr>
                                     <td>Contrat actif depuis</td>

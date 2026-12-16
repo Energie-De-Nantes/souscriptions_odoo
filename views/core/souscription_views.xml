@@ -53,7 +53,8 @@
                     <div class="row">
                         <div class="col-lg-6">
                             <group string="Caractéristiques facturantes">
-                                <field name="puissance_souscrite"/>
+                                <field name="puissance_souscrite" required="not puissance_hors_grille" invisible="puissance_hors_grille"/>
+                                <field name="puissance_hors_grille" invisible="not motif_facturation_manuelle and not puissance_hors_grille" placeholder="Ex. : 42 / 48 / 60 / 60 kVA"/>
                                 <field name="type_tarif"/>
                                 <field name="config_cadrans"/>
                                 <field name="lisse"/>

@@ -63,7 +63,7 @@
                         <table class="fe_table o_ignore_layout_styling">
                             <tbody>
                                 <tr><td>Point de livraison (PDL)</td><td class="num"><span t-field="souscription.pdl"/></td></tr>
-                                <tr><td>Puissance souscrite</td><td class="num"><span t-field="souscription.puissance_souscrite"/> kVA</td></tr>
+                                <tr><td>Puissance souscrite</td><td class="num"><span t-field="souscription.puissance_affichee"/></td></tr>
                                 <tr>
                                     <td>Formule tarifaire</td>
                                     <td class="num">

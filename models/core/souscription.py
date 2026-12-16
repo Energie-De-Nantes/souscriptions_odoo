@@ -2,7 +2,7 @@ import logging
 
 from dateutil.relativedelta import relativedelta
 from odoo import _, api, fields, models
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, UserError, ValidationError
 
 _logger = logging.getLogger(__name__)
 
@@ -56,9 +56,15 @@ class Souscription(models.Model):
             ('36', '36 kVA'),
         ],
         string='Puissance souscrite (kVA)',
-        required=True,
         tracking=True,
     )
+    puissance_hors_grille = fields.Char(
+        string='Puissance hors grille',
+        tracking=True,
+        help='Au-delà de 36 kVA (C4) la grille ne sait pas prixer : indiquer les puissances telles '
+        "qu'elles doivent s'imprimer. Les lignes de facture s'écrivent à la main.",
+    )
+    puissance_affichee = fields.Char(string='Puissance', compute='_compute_puissance_affichee')
     provision_mensuelle_kwh = fields.Float(
         string='Provision mensuelle (kWh)',
         help='Énergie estimée mensuelle à facturer si lissage activé (tarif Base).',
@@ -296,6 +302,25 @@ class Souscription(models.Model):
         if periode.regularisation_id:
             return True
         return not periode.lisse_periode or periode.legacy_regularisee
+
+    @api.depends('puissance_souscrite', 'puissance_hors_grille')
+    def _compute_puissance_affichee(self):
+        for souscription in self:
+            souscription.puissance_affichee = souscription.puissance_hors_grille or (
+                f'{souscription.puissance_souscrite} kVA' if souscription.puissance_souscrite else ''
+            )
+
+    @api.constrains('puissance_souscrite', 'puissance_hors_grille', 'motif_facturation_manuelle')
+    def _check_puissance(self):
+        for souscription in self:
+            if bool(souscription.puissance_souscrite) == bool(souscription.puissance_hors_grille):
+                raise ValidationError(
+                    f'{souscription.name} : renseignez la puissance souscrite, ou une puissance hors grille, pas les deux.'
+                )
+            if souscription.puissance_hors_grille and not souscription.motif_facturation_manuelle:
+                raise ValidationError(
+                    f'{souscription.name} : une puissance hors grille se facture à la main, indiquez le motif.'
+                )
 
     @api.model
     def souscriptions_concernees(self, mois):
@@ -796,6 +821,8 @@ class Souscription(models.Model):
         interface étroite).
         """
         self.ensure_one()
+        if self.puissance_hors_grille:
+            raise UserError(f'{self.name} : prix hors grille, conditions particulières à établir à la main.')
         a_date = a_date or self.date_debut or fields.Date.today()
         grille = self.env['grille.prix'].get_grille_active(a_date, regime=self.regime_prix)
         is_company = bool(self.partner_id.is_company)

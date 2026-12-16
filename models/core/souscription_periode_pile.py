@@ -6,7 +6,11 @@ from odoo.exceptions import UserError
 RAISONS = {
     'manuel': (
         'Contrat facturé à la main',
-        'Ce contrat sort du calcul automatique : voir le motif sur sa fiche, puis renseigner la période.',
+        'Motif porté par le contrat.',
+    ),
+    'lignes': (
+        'Lignes écrites à la main',
+        'Écrire les lignes de la facture (produit, quantité, prix), joindre le calcul si besoin, puis signer.',
     ),
     'absente': (
         'Aucune donnée Enedis',
@@ -40,6 +44,18 @@ class SouscriptionPeriodePile(models.Model):
     qualite = fields.Selection(selection_add=[('absente', 'Aucune donnée')])
     pdl_enedis = fields.Char(string='PDL chez Enedis', readonly=True)
 
+    lignes_a_la_main = fields.Boolean(
+        string='Écrire les lignes à la main',
+        help='Les lignes ci-dessous remplacent le calcul par la grille de prix.',
+    )
+    ligne_ids = fields.One2many('souscription.periode.ligne', 'periode_id', string='Lignes à la main')
+    piece_ids = fields.Many2many('ir.attachment', string='Pièces jointes', help='Le tableur du calcul, par exemple.')
+    montant_prevu = fields.Float(
+        string='Montant prévu HT (€)',
+        compute='_compute_montant_prevu',
+        help='Ce que la période facturerait maintenant, hors prestations Enedis.',
+    )
+
     raisons = fields.Char(string='Raisons (codes)', compute='_compute_raisons', store=True)
     raison = fields.Selection(
         [(code, libelle) for code, (libelle, _consigne) in RAISONS.items()],
@@ -61,6 +77,9 @@ class SouscriptionPeriodePile(models.Model):
     def create(self, vals_list):
         energies = [champ for champ in self._CHAMPS_MESURE_COMPOSES if champ.startswith('energie_')]
         for vals in vals_list:
+            if 'lignes_a_la_main' not in vals:
+                souscription = self.env['souscription.souscription'].browse(vals['souscription_id'])
+                vals['lignes_a_la_main'] = bool(souscription.puissance_hors_grille)
             # Ni verdict ni énergie : personne n'a rien mesuré ni estimé.
             if not vals.get('qualite') and not any(vals.get(champ) for champ in energies):
                 vals['qualite'] = 'absente'
@@ -80,6 +99,7 @@ class SouscriptionPeriodePile(models.Model):
         au_reel = self._a_tamponner()
         actives = {
             'manuel': souscription.motif_facturation_manuelle,
+            'lignes': self.lignes_a_la_main,
             'absente': self.qualite == 'absente',
             # Un lissé se facture sur sa provision : sa conso du mois n'y change rien.
             'incalculable': self.qualite == 'incalculable' and au_reel,
@@ -90,6 +110,7 @@ class SouscriptionPeriodePile(models.Model):
         return [code for code in RAISONS if actives[code]]
 
     @api.depends(
+        'lignes_a_la_main',
         'qualite',
         'pdl_enedis',
         'lisse_periode',
@@ -119,9 +140,9 @@ class SouscriptionPeriodePile(models.Model):
     @api.depends('raisons', 'souscription_id.motif_facturation_manuelle')
     def _compute_consigne(self):
         for periode in self:
-            lignes = [' : '.join(RAISONS[code]) for code in (periode.raisons or '').split(',') if code]
-            if periode.souscription_id.motif_facturation_manuelle and lignes:
-                lignes.append(f'Motif du contrat : {periode.souscription_id.motif_facturation_manuelle}')
+            consignes = {code: ' : '.join(raison) for code, raison in RAISONS.items()}
+            consignes['manuel'] = f'Contrat facturé à la main : {periode.souscription_id.motif_facturation_manuelle}'
+            lignes = [consignes[code] for code in (periode.raisons or '').split(',') if code]
             periode.consigne = '\n'.join(lignes)
 
     @api.depends(
@@ -139,6 +160,7 @@ class SouscriptionPeriodePile(models.Model):
             # Un changement en cours de mois explique l'écart : la moyenne tombe entre deux puissances.
             if (
                 periode.puissance_moyenne_kva
+                and periode.puissance_souscrite_periode
                 and not periode.has_changement
                 and abs(periode.puissance_moyenne_kva - periode.puissance_souscrite_periode) > 0.01
             ):
@@ -154,6 +176,8 @@ class SouscriptionPeriodePile(models.Model):
             note = (periode.verification_note or '').strip()
             if not note:
                 raise UserError(_('Expliquez en un mot ce qui a été vérifié ou corrigé avant de signer.'))
+            if periode.lignes_a_la_main and not periode.ligne_ids:
+                raise UserError(_('Écrivez les lignes de la facture avant de signer.'))
             raisons = set(periode.raisons.split(','))
             if raisons & SANS_CONSO:
                 raisons |= SANS_CONSO
@@ -184,6 +208,37 @@ class SouscriptionPeriodePile(models.Model):
                     mois=periode.mois_annee,
                     consigne=periode.consigne,
                 )
+            )
+
+    def _composer_lignes(self, grille):
+        if not self.lignes_a_la_main:
+            return super()._composer_lignes(grille)
+        return [(0, 0, ligne._vals_facture()) for ligne in self.ligne_ids]
+
+    @api.depends(
+        'lignes_a_la_main',
+        'ligne_ids.montant',
+        'jours',
+        'puissance_moyenne_kva',
+        'energie_base_kwh',
+        'energie_hp_kwh',
+        'energie_hc_kwh',
+        'provision_base_kwh',
+        'provision_hp_kwh',
+        'provision_hc_kwh',
+        'facture_state',
+    )
+    def _compute_montant_prevu(self):
+        for periode in self:
+            try:
+                grille = self.env['grille.prix'].get_grille_active(
+                    periode.date_debut, regime=periode.regime_prix_periode
+                )
+                lignes = periode._composer_lignes(grille)
+            except UserError:
+                lignes = []  # pas de prix ou pas de puissance : rien à prévoir encore
+            periode.montant_prevu = sum(
+                vals['quantity'] * vals['price_unit'] for _cmd, _id, vals in lignes if vals.get('product_id')
             )
 
     def _creer_facture(self):

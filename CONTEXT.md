@@ -104,6 +104,9 @@ sont **recalculées**, jamais saisies. Une Période en sort quand la cause dispa
 quelqu'un la **signe** avec une explication ; une raison nouvelle l'y remet. Elle ne peut pas être
 facturée et **ne retient pas** les autres. Chaque contrat du périmètre a sa Période du mois, même
 sans donnée Enedis (qualité *Aucune donnée*).
+On y corrige les quantités (énergie, jours, puissance : les prix restent calculés), ou on écrit
+ses **lignes à la main** (produit, quantité, prix), qui remplacent le calcul. Un contrat **hors
+grille** (au-delà de 36 kVA) s'écrit toujours ainsi, et se régularise à la main.
 _Éviter_ : « en erreur » (la période attend quelqu'un, rien n'a échoué) ; bloquer pour une simple
 alerte (conso estimée, puissance de la fiche différente, mode de paiement manquant).
 

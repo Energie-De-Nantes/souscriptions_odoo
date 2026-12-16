@@ -97,6 +97,16 @@ catégorie`) ; la *Facture* en est une **projection** (dérive manuelle bornée 
 _Éviter_ : méta-période (concept amont, côté electricore), mois ; « instantané fidèle » (la Période
 est un brouillon facturable, pas une copie figée d'electricore).
 
+**Pile « À la main »** :
+Les *Périodes* qui sortent du cas nominal, avec leur **raison** (contrat facturé à la main, aucune
+donnée Enedis, conso incalculable, PDL différent, lissé sans provision) et quoi faire. Les raisons
+sont **recalculées**, jamais saisies. Une Période en sort quand la cause disparaît, ou quand
+quelqu'un la **signe** avec une explication ; une raison nouvelle l'y remet. Elle ne peut pas être
+facturée et **ne retient pas** les autres. Chaque contrat du périmètre a sa Période du mois, même
+sans donnée Enedis (qualité *Aucune donnée*).
+_Éviter_ : « en erreur » (la période attend quelqu'un, rien n'a échoué) ; bloquer pour une simple
+alerte (conso estimée, puissance de la fiche différente, mode de paiement manquant).
+
 **Période d'ouverture** :
 Une *Période* backfillée par la migration (#107, ADR 0023 décision 3) pour un mois non
 régularisé d'un contrat *lissé*, dont la facture vit dans l'ancien système (Odoo 17) : le champ

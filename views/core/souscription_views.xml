@@ -74,6 +74,7 @@
                             </group>
                             <group string="Paiement">
                                 <field name="mode_paiement"/>
+                                <field name="motif_facturation_manuelle" placeholder="Vide = automatique. Ex. : C4, accord particulier"/>
                             </group>
                         </div>
                     </div>
@@ -202,16 +203,6 @@
         <field name="state">code</field>
         <field name="code">
             records.creer_factures()
-        </field>
-    </record>
-    <record id="action_ajouter_periodes_mensuelles" model="ir.actions.server">
-        <field name="name">Créer les périodes du mois précédent</field>
-        <field name="model_id" ref="model_souscription_souscription"/>
-        <field name="binding_model_id" ref="model_souscription_souscription"/>
-        <field name="binding_view_types">list</field>
-        <field name="state">code</field>
-        <field name="code">
-            records.ajouter_periodes_mensuelles()
         </field>
     </record>
     <!-- Vue recherche : RSC/id_Affaire recherchables, état filtrable/groupable

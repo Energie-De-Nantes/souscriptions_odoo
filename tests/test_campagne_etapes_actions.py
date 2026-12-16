@@ -31,7 +31,7 @@ def _periode_meta(**kwargs):
     partagé (`periode_meta`, tests/common.py, #356)."""
     overrides = dict(
         ref_situation_contractuelle='RSC-CAMPAGNE-BASE',
-        pdl='14000000000099',
+        pdl=None,
         mois_annee='2024-03',
         debut='2024-03-01',
         fin='2024-04-01',

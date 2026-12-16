@@ -58,11 +58,33 @@
         <field name="model">souscription.periode</field>
         <field name="arch" type="xml">
             <form>
+                <header>
+                    <button name="action_verifier" type="object" string="Vérifié à la main" class="btn-primary"
+                            invisible="not a_la_main"/>
+                </header>
                 <sheet>
+                    <field name="a_la_main" invisible="1"/>
+                    <field name="raisons" invisible="1"/>
+                    <div class="oe_title"><h1><field name="display_name" readonly="1"/></h1></div>
+                    <div class="alert alert-warning" role="alert" invisible="not a_la_main">
+                        <strong>À traiter à la main</strong> depuis le <field name="a_la_main_depuis" class="oe_inline" readonly="1"/>
+                        <field name="consigne" readonly="1"/>
+                        <field name="verification_note"
+                               placeholder="Ce que vous avez vérifié ou corrigé, et pourquoi. Puis « Vérifié à la main »."/>
+                    </div>
+                    <div class="alert alert-success" role="status" invisible="a_la_main or not raisons or not verifie_le">
+                        Vérifié à la main par <field name="verifie_par_id" class="oe_inline" readonly="1"/>
+                        le <field name="verifie_le" class="oe_inline" readonly="1"/>.
+                        <field name="verification_note" readonly="1"/>
+                    </div>
+                    <div class="alert alert-info" role="status" invisible="not alertes">
+                        À regarder : <field name="alertes" class="oe_inline" readonly="1"/>
+                    </div>
                     <group>
                         <group string="Période">
                             <field name="souscription_id"/>
                             <field name="pdl"/>
+                            <field name="pdl_enedis" invisible="not pdl_enedis or pdl_enedis == pdl"/>
                             <field name="date_debut"/>
                             <field name="date_fin"/>
                             <field name="mois_annee"/>
@@ -214,6 +236,9 @@
                 <field name="souscription_id"/>
                 <field name="pdl"/>
                 <field name="mois_annee"/>
+                <filter string="À la main" name="a_la_main" domain="[('a_la_main', '=', True)]"/>
+                <filter string="Avec alerte" name="avec_alerte" domain="[('alertes', '!=', ''), ('alertes', '!=', False)]"/>
+                <separator/>
                 <filter string="Qualité réelle" name="qualite_reelle" domain="[('qualite', '=', 'réelle')]"/>
                 <filter string="Qualité estimée" name="qualite_estimee" domain="[('qualite', '=', 'estimée')]"/>
                 <filter string="Incalculable" name="qualite_incalculable" domain="[('qualite', '=', 'incalculable')]"/>
@@ -226,6 +251,7 @@
                 <filter string="Lissé" name="lisse_periode" domain="[('lisse_periode', '=', True)]"/>
                 <filter string="Non lissé" name="non_lisse_periode" domain="[('lisse_periode', '=', False)]"/>
                 <group>
+                    <filter string="Raison" name="group_raison" context="{'group_by': 'raison'}"/>
                     <filter string="Qualité" name="group_qualite" context="{'group_by': 'qualite'}"/>
                     <filter string="Statut de communication" name="group_statut_communication" context="{'group_by': 'statut_communication'}"/>
                     <filter string="Souscription" name="group_souscription" context="{'group_by': 'souscription_id'}"/>
@@ -242,6 +268,46 @@
         <field name="view_id" ref="view_souscription_periode_list"/>
         <field name="search_view_id" ref="view_souscription_periode_search"/>
     </record>
+
+    <!-- La pile « À la main » (#405) : tout ce qui sort du cas nominal, avec
+         sa raison et ce qu'il faut faire, du plus ancien au plus récent. -->
+    <record id="view_souscription_periode_pile_list" model="ir.ui.view">
+        <field name="name">souscription.periode.pile.list</field>
+        <field name="model">souscription.periode</field>
+        <field name="priority">20</field>
+        <field name="arch" type="xml">
+            <list string="À la main" default_order="a_la_main_depuis" create="0" delete="0">
+                <field name="souscription_id"/>
+                <field name="partner_id"/>
+                <field name="mois_annee"/>
+                <!-- La consigne commence par le libellé de la raison. -->
+                <field name="raison" optional="hide"/>
+                <field name="consigne"/>
+                <field name="a_la_main_depuis" widget="remaining_days"/>
+                <field name="alertes" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_souscription_periode_pile" model="ir.actions.act_window">
+        <field name="name">À la main</field>
+        <field name="res_model">souscription.periode</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_id" ref="view_souscription_periode_pile_list"/>
+        <field name="search_view_id" ref="view_souscription_periode_search"/>
+        <field name="domain">[('a_la_main', '=', True)]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Rien à traiter à la main</p>
+            <p>Les périodes qui sortent du calcul automatique arrivent ici, avec leur raison et la marche à suivre.</p>
+        </field>
+    </record>
+
+    <menuitem
+        id="menu_souscription_periode_pile"
+        name="À la main"
+        parent="menu_souscription_root"
+        action="action_souscription_periode_pile"
+        sequence="15"/>
 
     <menuitem
         id="menu_souscription_periode"

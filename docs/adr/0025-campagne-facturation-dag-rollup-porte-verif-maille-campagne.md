@@ -116,3 +116,13 @@ déclenche un traitement qui peut dépasser la durée d'une requête, `lance` **
 intention** posée au clic (« demandé »), pas un accompli. Le `fait` d'une telle étape se lit
 alors, comme pour toute étape `derive`, dans le **reste-à-faire dérivé** — jamais dans `lance`
 seul. Détail complet, options écartées et mesures : ADR 0035.
+
+## Amendement (#405) — la vérification descend au grain de la Période
+
+La clause « réversible » de la décision 2 est activée (PRD #403). Une porte unique pour tout le
+mois ne disait pas **quel** contrat posait problème, et un seul contrat sans données retenait tous
+les autres. La Période porte désormais les raisons qui la sortent du cas nominal, recalculées à
+chaque passage, et la signature de la personne qui l'a vérifiée. Une Période de la pile « À la
+main » ne se facture pas et ne retient personne.
+
+Seules les exceptions se signent : il n'y a pas de drapeau « vérifiée » à cocher sur les 800 autres.

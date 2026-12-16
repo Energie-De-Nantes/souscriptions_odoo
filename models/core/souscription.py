@@ -1,5 +1,4 @@
 import logging
-from datetime import date
 
 from dateutil.relativedelta import relativedelta
 from odoo import _, api, fields, models
@@ -109,6 +108,13 @@ class Souscription(models.Model):
         help='Cadrans réseau mesurés par le compteur (Configuration Enedis). '
         "Détermine la granularité saisissable de l'énergie, indépendamment "
         'du type de tarif facturé.',
+    )
+
+    motif_facturation_manuelle = fields.Char(
+        string='Facturer à la main',
+        tracking=True,
+        help='Vide : facturation automatique. Rempli (C4, accord particulier…) : chaque période de ce '
+        'contrat attend une vérification humaine, avec ce motif.',
     )
 
     ## Utiles paiement
@@ -899,6 +905,9 @@ class Souscription(models.Model):
         (``facture_legacy_ref``) même si elle n'a pas de ``facture_id`` (pas de
         move dans ce système) : l'anti-doublon l'exclut aussi, pour ne jamais
         émettre une seconde facture sur un mois déjà réglé en prod.
+
+        Une Période de la pile « À la main » (#405) attend sa vérification :
+        elle est laissée de côté, sans retenir les autres.
         """
         _logger.info(f'Créer factures appelé pour {len(self)} souscriptions')
 
@@ -908,7 +917,9 @@ class Souscription(models.Model):
                 continue
 
             premiere_facture = self.env['account.move']
-            a_facturer = souscription.periode_ids.filtered(lambda p: not p.facture_id and not p.facture_legacy_ref)
+            a_facturer = souscription.periode_ids.filtered(
+                lambda p: not p.facture_id and not p.facture_legacy_ref and not p.a_la_main
+            )
             for periode in a_facturer:
                 try:
                     facture = periode._creer_facture()
@@ -953,49 +964,3 @@ class Souscription(models.Model):
             return
         facture.write({'invoice_line_ids': prestas._composer_lignes_groupees()})
         prestas.facture_id = facture
-
-    @api.model
-    def ajouter_periodes_mensuelles(self):
-        """
-        Crée une période de facturation (du 1er au dernier jour du mois précédent)
-        pour chaque souscription active.
-        L'historisation des paramètres se fait automatiquement dans create().
-        """
-        # Calcul du 1er jour du mois en cours
-        premier_mois_courant = date.today().replace(day=1)
-
-        # 1er jour du mois précédent
-        premier_mois_precedent = premier_mois_courant - relativedelta(months=1)
-
-        souscriptions = self.search([('active', '=', True)])
-        periodes_creees = 0
-
-        for souscription in souscriptions:
-            # Vérifier qu'une période n'existe pas déjà pour ce mois
-            periode_existante = self.env['souscription.periode'].search(
-                [
-                    ('souscription_id', '=', souscription.id),
-                    ('date_debut', '=', premier_mois_precedent),
-                    ('date_fin', '=', premier_mois_courant),
-                ]
-            )
-
-            if not periode_existante:
-                self.env['souscription.periode'].create(
-                    {
-                        'souscription_id': souscription.id,
-                        'date_debut': premier_mois_precedent,
-                        'date_fin': premier_mois_courant,
-                        # Les cadrans énergétiques restent à 0 (à remplir via pont externe)
-                        'energie_hph_kwh': 0,
-                        'energie_hpb_kwh': 0,
-                        'energie_hch_kwh': 0,
-                        'energie_hcb_kwh': 0,
-                        'turpe_fixe': 0,
-                        'turpe_variable': 0,
-                        # L'historisation se fait automatiquement dans create()
-                    }
-                )
-                periodes_creees += 1
-
-        _logger.info(f'{periodes_creees} périodes créées pour {len(souscriptions)} souscriptions actives')

@@ -24,9 +24,10 @@ TAILLE_LOT_RSC = 150
 class SouscriptionRefacturation(models.Model):
     """Refacturation Enedis (#8 / ADR 0009 ; renommée #38 — cf. CONTEXT.md).
 
-    En-cours refacturable d'origine Enedis que le fournisseur refacture au·à la
-    souscripteur·rice. Deux *natures* (prestation taxée / indemnité hors champ TVA)
-    qui, avec le tarif solidaire, choisissent le *Produit de facturation* (ADR 0013).
+    En-cours que la prochaine Facture de la souscription rassemble. Trois
+    *natures* : prestation taxée et indemnité hors champ TVA viennent d'Enedis
+    (electricore) ; le geste commercial en euros (#407) se saisit à la main. Avec
+    le tarif solidaire, la nature choisit le *Produit de facturation* (ADR 0013).
     Indépendante de la Période : `facture_id` NULL = file « à refacturer » ; il est
     posé quand une Facture la rassemble (lien côté refacturation, ADR 0004).
     """
@@ -38,10 +39,19 @@ class SouscriptionRefacturation(models.Model):
         'souscription.souscription', required=True, ondelete='cascade', string='Souscription'
     )
     pdl = fields.Char(string='PDL')
-    reference = fields.Char(string='Référence (electricore)', required=True)
+    # Référence de contenu pour ce qui vient d'electricore ; un geste saisi à la
+    # main prend le numéro suivant de sa séquence.
+    reference = fields.Char(
+        string='Référence',
+        required=True,
+        copy=False,
+        default=lambda self: self.env['ir.sequence'].next_by_code('souscription.refacturation.geste'),
+    )
     code_enedis = fields.Char(string='Code Enedis')
     libelle = fields.Char(string='Libellé', required=True)
-    prix = fields.Float(string='Prix (€)', help='Prix de refacturation ; peut être négatif (avoir/pénalité).')
+    prix = fields.Float(
+        string='Prix HT (€)', help='Négatif : déduit de la facture (geste commercial, pénalité due par Enedis).'
+    )
     quantite = fields.Float(string='Quantité', default=1.0)
 
     # Régime de TVA porté par la *nature*, pas par un taux par presta (ADR 0009 §5).
@@ -53,6 +63,7 @@ class SouscriptionRefacturation(models.Model):
         [
             ('prestation', 'Prestation (TVA)'),
             ('indemnite', 'Indemnité (sans TVA)'),
+            ('geste', 'Geste commercial'),
         ],
         string='Nature',
         default='prestation',
@@ -335,26 +346,12 @@ class SouscriptionRefacturation(models.Model):
         )
 
     def _composer_lignes_groupees(self):
-        """Compose les lignes de CE recordset rassemblé, précédées d'UNE
-        section « Prestations Enedis » (#279) — langue client, indemnités
-        comprises (la distinction fiscale reste portée par les produits, ADR
-        0009 §5 / ADR 0013). Vide si le recordset est vide : pas de section
-        sans presta à rassembler.
-
-        Point d'entrée unique appelé par les deux chemins de rassemblement
-        (création : `souscription._facturer_refacturations`, re-génération à
-        l'émission : `account.move._composer_lignes_generees`) — un seul
-        endroit pose la section, jamais dupliquée.
-
-        La section porte `souscription_ligne_generee = True` explicitement,
-        comme les sections Abonnement/Énergie (`souscription_periode.
-        _composer_lignes`) : une ligne générée, supprimée/recomposée par la
-        recompose préservante (#266)."""
-        if not self:
-            return []
-        section = (
-            0,
-            0,
-            {'display_type': 'line_section', 'name': 'Prestations Enedis', 'souscription_ligne_generee': True},
-        )
-        return [section] + [presta._composer_ligne() for presta in self]
+        """Lignes de CE recordset, sous une section par origine, en langue client :
+        ce qui vient d'Enedis (#279, indemnités comprises), puis les gestes."""
+        gestes = self.filtered(lambda r: r.nature == 'geste')
+        lignes = []
+        for titre, groupe in (('Prestations Enedis', self - gestes), ('Gestes commerciaux', gestes)):
+            if groupe:
+                section = {'display_type': 'line_section', 'name': titre, 'souscription_ligne_generee': True}
+                lignes += [(0, 0, section)] + [refacturation._composer_ligne() for refacturation in groupe]
+        return lignes

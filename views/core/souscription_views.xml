@@ -103,13 +103,16 @@
                             </field>
                         </page>
                         <page string="Refacturations">
-                            <field name="refacturation_ids">
+                            <!-- « Ajouter une ligne » saisit un geste commercial (#407) ; le
+                                 reste vient d'electricore. -->
+                            <field name="refacturation_ids" context="{'default_nature': 'geste'}">
                                 <list editable="bottom">
-                                    <field name="reference"/>
-                                    <field name="code_enedis"/>
-                                    <field name="libelle"/>
-                                    <field name="quantite"/>
-                                    <field name="prix"/>
+                                    <field name="reference" readonly="1"/>
+                                    <field name="nature" readonly="facture_id"/>
+                                    <field name="code_enedis" readonly="facture_id" optional="hide"/>
+                                    <field name="libelle" readonly="facture_id"/>
+                                    <field name="quantite" readonly="facture_id"/>
+                                    <field name="prix" readonly="facture_id"/>
                                     <field name="en_attente" widget="boolean_toggle" readonly="facture_id != False"/>
                                     <field name="facture_id" readonly="1"/>
                                     <field name="etat" widget="badge"

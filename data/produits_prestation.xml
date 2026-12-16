@@ -65,4 +65,27 @@
         <field name="standard_price">0.0</field>
         <field name="taxes_id" eval="[(6, 0, [])]"/>
     </record>
+
+    <!-- Geste commercial en euros (#407) : une réduction du prix, donc son propre
+         compte et sa propre TVA. Livré sans taxe comme les autres : le·la comptable
+         les configure. -->
+    <record id="souscriptions_product_geste_commercial" model="product.product">
+        <field name="name">Geste commercial</field>
+        <field name="type">service</field>
+        <field name="sale_ok" eval="True"/>
+        <field name="purchase_ok" eval="False"/>
+        <field name="list_price">0.0</field>
+        <field name="standard_price">0.0</field>
+        <field name="taxes_id" eval="[(6, 0, [])]"/>
+    </record>
+
+    <record id="souscriptions_product_geste_commercial_solidaire" model="product.product">
+        <field name="name">Geste commercial solidaire</field>
+        <field name="type">service</field>
+        <field name="sale_ok" eval="True"/>
+        <field name="purchase_ok" eval="False"/>
+        <field name="list_price">0.0</field>
+        <field name="standard_price">0.0</field>
+        <field name="taxes_id" eval="[(6, 0, [])]"/>
+    </record>
 </odoo>

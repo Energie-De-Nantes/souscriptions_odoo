@@ -6,8 +6,15 @@
             <field name="prefix">S</field>
             <field name="padding">4</field>
             <!-- number_next permet de faire démarrer la séquence à une autre valeur. ex 500-->
-            <field name="number_next">1</field> 
+            <field name="number_next">1</field>
             <field name="number_increment">1</field>
+        </record>
+        <!-- Référence des gestes commerciaux saisis à la main (#407). -->
+        <record id="seq_refacturation_geste" model="ir.sequence">
+            <field name="name">Geste commercial</field>
+            <field name="code">souscription.refacturation.geste</field>
+            <field name="prefix">GESTE-</field>
+            <field name="padding">4</field>
         </record>
     </data>
 </odoo>

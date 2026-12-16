@@ -45,6 +45,7 @@ class TestCatalogueProduit(TransactionCase):
         attendu = {
             'prestation': 'souscriptions_product_prestation_enedis',
             'indemnite': 'souscriptions_product_indemnite_enedis',
+            'geste': 'souscriptions_product_geste_commercial',
         }
         for nature, xmlid_std in attendu.items():
             std = catalogue.produit_refacturation(nature, is_solidaire=False)
@@ -62,12 +63,12 @@ class TestCatalogueProduit(TransactionCase):
         with self.assertRaises(UserError):
             catalogue.produit_refacturation('inexistante', is_solidaire=True)
 
-    def test_produits_requis_12_produits_isoles(self):
-        """produits_requis() résout tout le catalogue : 6 rôles × 2 univers = 12
+    def test_produits_requis_14_produits_isoles(self):
+        """produits_requis() résout tout le catalogue : 7 rôles × 2 univers = 14
         produits, tous distincts. Un produit partagé entre les univers ferait
-        chuter le compte sous 12 — donc ce test garde l'isolation (ADR 0013)."""
+        chuter le compte sous 14 — donc ce test garde l'isolation (ADR 0013)."""
         requis = self.env['souscription.produit'].produits_requis()
-        self.assertEqual(len(requis), 12)
+        self.assertEqual(len(requis), 14)
 
     def test_produits_refacturation_portent_la_categorie_prestations_enedis(self):
         """#279 : les 4 produits de refacturation (standard + solidaire ×

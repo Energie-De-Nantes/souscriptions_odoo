@@ -241,6 +241,34 @@ class TestRefacturation(SouscriptionsTestCase):
         self.assertFalse(presta.facture_id, 'remise dans la file après suppression de la facture')
         self.assertEqual(presta.etat, 'a_refacturer', 'état dérivé recalculé : de retour dans la file')
 
+    def test_geste_commercial_saisi_a_la_main_se_deduit_de_la_facture(self):
+        """Un geste en euros (#407) se saisit sans référence : la séquence la
+        pose. Il se déduit sous sa propre section, avec le produit de sa nature."""
+        produit = self.env.ref('souscriptions_odoo.souscriptions_product_geste_commercial')
+        tva = self.env['account.tax'].create(
+            {'name': 'TVA geste 20%', 'amount': 20.0, 'amount_type': 'percent', 'type_tax_use': 'sale'}
+        )
+        produit.taxes_id = tva
+        gestes = self.env['souscription.refacturation'].create(
+            [
+                {'souscription_id': self.souscription_base.id, 'nature': 'geste', 'libelle': libelle, 'prix': prix}
+                for libelle, prix in (('Panne de compteur', -10.0), ('Erreur de facturation', -5.0))
+            ]
+        )
+        self._presta(self.souscription_base, reference='F15-ET-GESTE')
+        periode = self.create_test_periode(self.souscription_base, provision_base_kwh=100.0)
+
+        self.souscription_base.creer_factures()
+
+        self.assertEqual(len(set(gestes.mapped('reference'))), 2, 'deux références distinctes')
+        noms = periode.facture_id.invoice_line_ids.mapped('name')
+        self.assertLess(noms.index('Prestations Enedis'), noms.index('Gestes commerciaux'))
+        self.assertLess(noms.index('Gestes commerciaux'), noms.index('Panne de compteur'))
+        ligne = periode.facture_id.invoice_line_ids.filtered(lambda l: l.name == 'Panne de compteur')
+        self.assertEqual(ligne.product_id, produit)
+        self.assertEqual(ligne.tax_ids, tva, 'la TVA suit le produit de la nature')
+        self.assertEqual(ligne.price_subtotal, -10.0)
+
     def test_action_prestations_groupe_par_etat(self):
         """L'écran de vérification : une action Prestations existe, sur le bon
         modèle, et s'ouvre groupée par état (stats par groupe)."""

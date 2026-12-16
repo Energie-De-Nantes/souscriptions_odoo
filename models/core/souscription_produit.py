@@ -25,6 +25,7 @@ class SouscriptionProduit(models.AbstractModel):
             ('energie', 'hc'): 'souscriptions_product_energie_hc',
             ('refacturation', 'prestation'): 'souscriptions_product_prestation_enedis',
             ('refacturation', 'indemnite'): 'souscriptions_product_indemnite_enedis',
+            ('refacturation', 'geste'): 'souscriptions_product_geste_commercial',
         },
         True: {  # univers solidaire
             ('abonnement',): 'souscriptions_product_abonnement_solidaire',
@@ -33,6 +34,7 @@ class SouscriptionProduit(models.AbstractModel):
             ('energie', 'hc'): 'souscriptions_product_energie_hc_solidaire',
             ('refacturation', 'prestation'): 'souscriptions_product_prestation_enedis_solidaire',
             ('refacturation', 'indemnite'): 'souscriptions_product_indemnite_enedis_solidaire',
+            ('refacturation', 'geste'): 'souscriptions_product_geste_commercial_solidaire',
         },
     }
 
@@ -61,7 +63,7 @@ class SouscriptionProduit(models.AbstractModel):
         return self._produit(is_solidaire, ('energie', cadran))
 
     def produit_refacturation(self, nature, is_solidaire):
-        """Produit de refacturation de la nature (prestation/indemnité), univers demandé."""
+        """Produit de refacturation de la nature (prestation/indemnité/geste), univers demandé."""
         return self._produit(is_solidaire, ('refacturation', nature))
 
     def produits_requis(self):
@@ -70,7 +72,7 @@ class SouscriptionProduit(models.AbstractModel):
         Résout chaque entrée du catalogue (lève UserError si l'un manque) : c'est
         donc un contrôle de complétude de l'isolation standard/solidaire (ADR 0013).
         Le résultat étant un recordset, deux univers qui partageraient un produit
-        feraient chuter le total sous 12.
+        feraient chuter le total sous 14.
         """
         produits = self.env['product.product']
         for is_solidaire, monde in self._CATALOGUE.items():

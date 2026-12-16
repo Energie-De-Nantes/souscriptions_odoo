@@ -84,7 +84,7 @@ class TestMailsRassurageRaccordement(SouscriptionsTestMixin, TransactionCase):
     def test_autre_changement_detape_nenvoie_pas_de_rassurage(self):
         """Un changement d'étape hors branche ⏳ (drag manuel classique)
         n'envoie aucun rassurage."""
-        demande = self.create_demande('mail-aucun@example.com', pro=True, siret='12345678901234')
+        demande = self.create_demande('mail-aucun@example.com', pro=True, siret='73282932000074')
         self.assertEqual(demande.stage_id, self.stage_pro_a_valider)
 
         demande.stage_id = self.stage_nouveau
@@ -163,7 +163,7 @@ class TestPackBienvenueRaccordement(SouscriptionsTestMixin, TransactionCase):
         self.assertTrue(mails.attachment_ids, 'La CP devrait partir en pièce jointe (report_template_ids)')
 
     def test_variante_pro(self):
-        demande = self.create_demande('bienvenue-pro@example.com', pro=True, siret='12345678901234', coeff_pro=5.0)
+        demande = self.create_demande('bienvenue-pro@example.com', pro=True, siret='73282932000074', coeff_pro=5.0)
         souscription = self._accepter_et_valider(demande)
 
         mails = self._mails(souscription)
@@ -203,7 +203,7 @@ class TestPackBienvenueRaccordement(SouscriptionsTestMixin, TransactionCase):
         piece_jointe = self.env['ir.attachment'].create(
             {
                 'name': "Guide d'accueil EDN.pdf",
-                'datas': b'ZmFrZSBwZGYgY29udGVudA==',  # 'fake pdf content' en base64
+                'raw': b'fake pdf content',
             }
         )
         self.template_particulier.attachment_ids = [(6, 0, [piece_jointe.id])]

@@ -18,7 +18,7 @@
          forcément. Pas de PO à charger (fr_FR existe déjà, inactif, dans la
          data de base), l'activation est un simple flag, sans effet de bord
          lourd. -->
-    <function model="res.lang" name="_activate_lang" eval="[[], 'fr_FR']"/>
+    <function model="res.lang" name="_activate_lang" eval="['fr_FR']"/>
     <function model="uom.uom" name="update_field_translations"
               eval="[[ref('uom.product_uom_kwh')], 'name', {'en_US': 'kWh', 'fr_FR': 'kWh'}]"/>
 </odoo>

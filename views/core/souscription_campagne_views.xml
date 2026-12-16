@@ -40,7 +40,7 @@
                      et déclenche le cron de vidange — rend la main immédiatement. -->
                 <button name="action_executer" type="object" string="Lancer"
                         class="btn-link" invisible="type_etape == 'porte'"/>
-                <button name="action_drill_down" type="object" string="Voir" icon="fa-search"/>
+                <button name="action_drill_down" type="object" string="Voir" icon="search"/>
             </list>
         </field>
     </record>
@@ -57,22 +57,22 @@
                          confondre avec le reste-à-faire CUMULATIF de la matrice des étapes
                          ci-dessous (#157). Remplace le groupe « Factures du mois ». -->
                     <div class="oe_button_box" name="button_box">
-                        <button class="oe_stat_button" type="object" name="action_drill_down_perimetre" icon="fa-users">
+                        <button class="oe_stat_button" type="object" name="action_drill_down_perimetre" icon="group" icon_class="oi-filled">
                             <field name="nb_perimetre" widget="statinfo" string="Périmètre"/>
                         </button>
-                        <button class="oe_stat_button" type="object" name="action_drill_down_a_tirer" icon="fa-cloud-download">
+                        <button class="oe_stat_button" type="object" name="action_drill_down_a_tirer" icon="cloud_download">
                             <field name="nb_a_tirer" widget="statinfo" string="À tirer"/>
                         </button>
-                        <button class="oe_stat_button" type="object" name="action_drill_down_a_facturer" icon="fa-file-text-o">
+                        <button class="oe_stat_button" type="object" name="action_drill_down_a_facturer" icon="article">
                             <field name="nb_a_facturer" widget="statinfo" string="À facturer"/>
                         </button>
-                        <button class="oe_stat_button" type="object" name="action_drill_down_facturees" icon="fa-pencil-square-o">
+                        <button class="oe_stat_button" type="object" name="action_drill_down_facturees" icon="edit_square">
                             <field name="nb_facturees_brouillon" widget="statinfo" string="Facturées"/>
                         </button>
-                        <button class="oe_stat_button" type="object" name="action_drill_down_emises" icon="fa-check-circle">
+                        <button class="oe_stat_button" type="object" name="action_drill_down_emises" icon="check_circle" icon_class="oi-filled">
                             <field name="nb_emises_bucket" widget="statinfo" string="Émises"/>
                         </button>
-                        <button class="oe_stat_button" type="object" name="action_drill_down_total_emis" icon="fa-eur">
+                        <button class="oe_stat_button" type="object" name="action_drill_down_total_emis" icon="euro">
                             <div class="o_stat_info">
                                 <span class="o_stat_value">
                                     <field name="total_emis_ttc" widget="monetary"/>

@@ -1,7 +1,7 @@
 {
     'name': 'Souscriptions Électricité',
-    'version': '19.0.1.25.0',
-    'depends': ['base', 'mail', 'contacts', 'account', 'base_iban', 'portal'],
+    'version': '20.0.1.25.0',
+    'depends': ['base', 'mail', 'contacts', 'account', 'portal'],
     'author': 'Virgile Daugé',
     'category': 'Energy',
     'license': 'AGPL-3',
@@ -43,8 +43,7 @@ models/core/electricore_client_fabrique.py et ne lève qu'à l'appel du pull.
     'data': [
         # Phase 1 - Core (toujours actif)
         'security/souscriptions_groups.xml',
-        'security/ir.model.access.csv',
-        'security/security_rules.xml',
+        'security/ir.access.csv',
         'data/souscription_sequence.xml',
         'data/produits_abonnement_simple.xml',
         'data/produits_energie.xml',

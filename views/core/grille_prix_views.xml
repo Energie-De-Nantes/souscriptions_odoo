@@ -12,9 +12,6 @@
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
-                        <button class="oe_stat_button" type="object" name="toggle_active" icon="fa-archive">
-                            <field name="active" widget="boolean_button" options='{"terminology": "archive"}'/>
-                        </button>
                     </div>
 
                     <group>
@@ -78,7 +75,7 @@
                     <t t-name="card">
                         <div class="oe_kanban_global_click">
                             <div class="o_kanban_image">
-                                <i class="fa fa-calculator fa-2x" title="Grille de prix"/>
+                                <i class="oi oi-2x" data-icon="calculate" title="Grille de prix"/>
                             </div>
                             <div class="oe_kanban_details">
                                 <strong><field name="name"/></strong>

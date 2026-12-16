@@ -85,7 +85,7 @@
         <!-- Demande 4: ⏳ Changement de fournisseur (F130) en cours (PROFESSIONNELLE, bloquée) -->
         <record id="demo_raccordement_4" model="raccordement.demande">
             <field name="pro">True</field>
-            <field name="siret">12345678901234</field>
+            <field name="siret">73282932000074</field>
             <field name="pdl">47896325147896</field>
             <field name="date_debut_souhaitee" eval="(DateTime.today() + relativedelta(weeks=4)).strftime('%Y-%m-%d')"/>
             <field name="puissance_souscrite">12</field>
@@ -168,7 +168,7 @@
         <!-- Demande 7: 🔴 PRO à valider -->
         <record id="demo_raccordement_7" model="raccordement.demande">
             <field name="pro">True</field>
-            <field name="siret">98765432109876</field>
+            <field name="siret">55208131700018</field>
             <field name="pdl">70123456789012</field>
             <field name="date_debut_souhaitee" eval="(DateTime.today() + relativedelta(months=2)).strftime('%Y-%m-%d')"/>
             <field name="puissance_souscrite">9</field>

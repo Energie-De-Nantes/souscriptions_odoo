@@ -28,17 +28,17 @@
              l'autre selon la source ; le reste du gabarit (lignes, totaux)
              reste générique, indifférent à la source. -->
         <t t-set="regularisation" t-value="o.regularisation_id"/>
-        <t t-call="web.external_layout">
+        <t t-set="address">
+            <address class="mb-0" t-field="o.partner_id"
+                     t-options='{"widget": "contact", "fields": ["address", "name"], "no_marker": True}'/>
+            <div t-if="o.partner_id.vat" id="partner_vat">
+                <t t-if="o.company_id.account_fiscal_country_id.vat_label"
+                   t-out="o.company_id.account_fiscal_country_id.vat_label"/>
+                <t t-else="">N° TVA</t>: <span t-field="o.partner_id.vat"/>
+            </div>
+        </t>
+        <t t-call="web.external_layout" address="address">
             <!-- Adresse client rendue par le letterhead standard. -->
-            <t t-set="address">
-                <address class="mb-0" t-field="o.partner_id"
-                         t-options='{"widget": "contact", "fields": ["address", "name"], "no_marker": True}'/>
-                <div t-if="o.partner_id.vat" id="partner_vat">
-                    <t t-if="o.company_id.account_fiscal_country_id.vat_label"
-                       t-out="o.company_id.account_fiscal_country_id.vat_label"/>
-                    <t t-else="">N° TVA</t>: <span t-field="o.partner_id.vat"/>
-                </div>
-            </t>
 
             <div class="page fe_wrap">
                 <!-- Styles `fe_*` : bundle de marque partagé

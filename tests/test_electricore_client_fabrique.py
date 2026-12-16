@@ -36,8 +36,8 @@ class TestElectricoreClientFabrique(SouscriptionsTestCase):
         env_patcher.start()
         self.addCleanup(env_patcher.stop)
         ICP = self.env['ir.config_parameter'].sudo()
-        ICP.set_param('souscriptions.electricore_url', 'https://electricore.example.test')
-        ICP.set_param('souscriptions.electricore_api_key', 'fake-api-key')
+        ICP.set_str('souscriptions.electricore_url', 'https://electricore.example.test')
+        ICP.set_str('souscriptions.electricore_api_key', 'fake-api-key')
 
     def test_paquet_manquant_leve_userror_actionnable(self):
         with patch.object(fabrique_module, 'ELECTRICORE_CLIENT_DISPONIBLE', False):
@@ -46,12 +46,12 @@ class TestElectricoreClientFabrique(SouscriptionsTestCase):
         self.assertIn('electricore_client', str(cm.exception))
 
     def test_url_manquante_leve_userror(self):
-        self.env['ir.config_parameter'].sudo().set_param('souscriptions.electricore_url', False)
+        self.env['ir.config_parameter'].sudo().set_str('souscriptions.electricore_url', '')
         with self.assertRaises(UserError):
             self.env[_MODEL].client()
 
     def test_api_key_manquante_leve_userror(self):
-        self.env['ir.config_parameter'].sudo().set_param('souscriptions.electricore_api_key', False)
+        self.env['ir.config_parameter'].sudo().set_str('souscriptions.electricore_api_key', '')
         with self.assertRaises(UserError):
             self.env[_MODEL].client()
 

@@ -1,9 +1,6 @@
-import logging
-import re
-
 from odoo import api, fields, models
-from odoo.addons.base_iban.models.res_partner_bank import validate_iban
 from odoo.exceptions import UserError, ValidationError
+from odoo.tools.bank_account_number import validate_iban
 
 # Trio ré-exporté par la fabrique (#222/#360, ADR 0024) : la garde de version
 # vit désormais dans le client (ContractVersionError), IngestionEnCours et
@@ -13,8 +10,6 @@ from odoo.exceptions import UserError, ValidationError
 # premières deviennent une notification non bloquante plutôt qu'une
 # UserError, cf. action_estimer_provisions.
 from ..core.electricore_client_fabrique import ContractVersionError, IngestionEnCours, PreconditionNonRemplie
-
-_logger = logging.getLogger(__name__)
 
 
 class RaccordementDemande(models.Model):
@@ -281,18 +276,18 @@ class RaccordementDemande(models.Model):
 
     @api.depends('bank_iban')
     def _compute_iban_valide(self):
-        """IBAN validé au sens de base_iban (#216, ADR 0022 §2) : même
+        """IBAN validé au sens d'Odoo (#216, ADR 0022 §2) : même
         vérité que la création du compte bancaire à l'acceptation — plus
         d'algorithme maison susceptible de diverger."""
         for record in self:
             record.iban_valide = self._validate_iban(record.bank_iban)
 
     def _validate_iban(self, iban):
-        """Enveloppe base_iban.validate_iban (ValidationError -> faux) :
+        """Enveloppe validate_iban (ValidationError -> faux) :
         seul point de vérité de l'IBAN, utilisé par le champ calculé et par
         la garde bloquante d'acceptation (#216)."""
         try:
-            validate_iban(iban)
+            validate_iban(self.env, iban)
             return True
         except ValidationError:
             return False
@@ -306,13 +301,11 @@ class RaccordementDemande(models.Model):
 
     @api.constrains('siret')
     def _check_siret_format(self):
-        """Valide le format du SIRET (14 chiffres)"""
+        """Même contrôle qu'à la création du contact (14 chiffres + clé) :
+        refuser à la saisie plutôt qu'à l'acceptation de la demande."""
         for record in self:
-            if record.siret:
-                # Nettoyer le SIRET (supprimer espaces et caractères non numériques)
-                siret_clean = re.sub(r'[^\d]', '', record.siret)
-                if len(siret_clean) != 14 or not siret_clean.isdigit():
-                    raise ValidationError('Le numéro SIRET doit contenir exactement 14 chiffres.')
+            if record.siret and not self.env['res.partner']._validate_identifier('FR_SIRET', record.siret)['valid']:
+                raise ValidationError('Le numéro SIRET est invalide (14 chiffres, clé de contrôle comprise).')
 
     @api.onchange('stage_id')
     def _onchange_stage_id(self):
@@ -591,17 +584,12 @@ class RaccordementDemande(models.Model):
                 'zip': self.contact_zip,
                 'city': self.contact_city,
                 'country_id': self.contact_country_id.id,
-                'is_company': True,  # C'est une société
             }
 
-            # Ajouter le SIRET si renseigné et si le champ existe sur res.partner
+            # Le SIRET fait la société (Odoo 20 : `is_company` est calculé,
+            # cf. res_partner.py) : sans lui, le contact serait un particulier.
             if self.siret:
-                if 'siret' in self.env['res.partner']._fields:
-                    partner_vals['siret'] = self.siret
-                else:
-                    _logger.warning(
-                        'Champ SIRET non disponible sur res.partner. Installez le module l10n_fr pour activer cette fonctionnalité.'
-                    )
+                partner_vals['additional_identifiers'] = {'FR_SIRET': self.siret}
         else:
             # Demande particulière : créer un contact individuel
             partner_vals = {
@@ -613,7 +601,6 @@ class RaccordementDemande(models.Model):
                 'zip': self.contact_zip,
                 'city': self.contact_city,
                 'country_id': self.contact_country_id.id,
-                'is_company': False,  # C'est un particulier
             }
 
         # Vérifier si un contact existe déjà avec cet email : recherche
@@ -642,15 +629,12 @@ class RaccordementDemande(models.Model):
         """Crée un compte bancaire res.partner.bank"""
         bank_vals = {
             'partner_id': partner.id,
-            'acc_number': self.bank_iban,
-            'acc_holder_name': self.bank_acc_holder_name or partner.name,
+            'account_number': self.bank_iban,
+            'holder_name': self.bank_acc_holder_name or partner.name,
         }
 
-        # Chercher la banque par BIC si fourni
         if self.bank_bic:
-            bank = self.env['res.bank'].search([('bic', '=', self.bank_bic)], limit=1)
-            if bank:
-                bank_vals['bank_id'] = bank.id
+            bank_vals['bank_bic'] = self.bank_bic
 
         return self.env['res.partner.bank'].create(bank_vals)
 

@@ -86,11 +86,8 @@ class TestChequeEnergieModel(SouscriptionsTestCase):
 
         self.assertEqual(cheque.state, 'valide')
         self.assertTrue(cheque.payment_id)
-        # Odoo 19 n'a pas d'état 'posted' sur account.payment (draft/in_process/
-        # paid/canceled/rejected) : action_post() aboutit à 'in_process' tant que
-        # le compte de liquidité du paiement (compte à recevoir, classe 4) n'est
-        # pas de type asset_cash (account_payment.py:action_post()).
-        self.assertEqual(cheque.payment_id.state, 'in_process')
+        # Odoo 20 : 'paid' = posté, 'reconciled' = soldé (ex 'in_process'/'paid').
+        self.assertEqual(cheque.payment_id.state, 'paid')
         self.assertEqual(cheque.payment_id.payment_type, 'inbound')
         self.assertEqual(cheque.payment_id.partner_id, self.partner_test)
         self.assertEqual(cheque.payment_id.journal_id.code, 'CHEN')

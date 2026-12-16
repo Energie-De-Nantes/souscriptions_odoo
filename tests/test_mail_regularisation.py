@@ -24,6 +24,7 @@ import base64
 from datetime import date
 
 from odoo.tests.common import tagged
+from odoo.tools.binary import BinaryBytes
 
 from .common import SouscriptionsTestCase
 
@@ -180,7 +181,7 @@ class TestRenduCorpsRegularisation(SouscriptionsTestCase):
         défavorable), l'avoir Moneko ne doit jamais promettre de QR ni
         inviter à payer."""
         self.souscription_base.mode_paiement = 'monnaie_locale'
-        self._config_mail().qr_code_moneko = base64.b64encode(_PNG_1X1)
+        self._config_mail().qr_code_moneko = BinaryBytes(_PNG_1X1)
         regularisation = self._regularisation(self.souscription_base, -50.0)
         avoir = regularisation._creer_facture()
 

@@ -31,12 +31,12 @@ jobs:
           args: "format --check"
 
   test:
-    name: Odoo 19 test suite
+    name: Odoo 20 test suite
     runs-on: ubuntu-latest
 
     services:
       db:
-        image: postgres:15
+        image: postgres:16
         env:
           POSTGRES_USER: odoo
           POSTGRES_PASSWORD: odoo
@@ -53,14 +53,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      # On teste l'image de docker/Dockerfile (et non le stock odoo:19) : c'est
+      # On teste l'image de docker/Dockerfile (et non le stock odoo:20) : c'est
       # elle qui installe requirements.txt (electricore-client, #77) — source
       # unique des dépendances, pas de dérive CI/local. Le code est COPYé dans
       # l'image, plus besoin de monter le workspace.
       - name: Build addon image
         run: docker build -f docker/Dockerfile -t souscriptions-test .
 
-      - name: Run tests on Odoo 19
+      - name: Run tests on Odoo 20
         # --entrypoint odoo court-circuite docker-entrypoint-init.sh (init démo) ;
         # les flags --db_* remplacent les env vars de l'entrypoint officiel.
         run: |

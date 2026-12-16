@@ -15,7 +15,6 @@ class TestIntegration(TransactionCase):
         self.partner = self.env['res.partner'].create(
             {
                 'name': 'Client Intégration',
-                'is_company': False,
             }
         )
 

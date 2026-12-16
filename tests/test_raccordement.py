@@ -147,11 +147,11 @@ class TestRaccordementIban(SouscriptionsTestMixin, TransactionCase):
         self.assertFalse(demande.pro)
 
         # Test modification du champ PRO (avec SIRET, requis par la contrainte)
-        demande.write({'pro': True, 'siret': '12345678901234'})
+        demande.write({'pro': True, 'siret': '73282932000074'})
         self.assertTrue(demande.pro)
 
         # Test création avec PRO=True
-        demande_pro = self.create_base_demande(pro=True, siret='12345678901234')
+        demande_pro = self.create_base_demande(pro=True, siret='73282932000074')
         self.assertTrue(demande_pro.pro)
 
 
@@ -190,9 +190,9 @@ class TestRaccordementSiret(SouscriptionsTestMixin, TransactionCase):
         self.assertIn('SIRET est obligatoire', str(cm.exception))
 
         # Test que la création PRO avec SIRET fonctionne
-        demande = self.create_base_demande(pro=True, siret='12345678901234')
+        demande = self.create_base_demande(pro=True, siret='73282932000074')
         self.assertTrue(demande.pro)
-        self.assertEqual(demande.siret, '12345678901234')
+        self.assertEqual(demande.siret, '73282932000074')
 
     def test_siret_not_required_for_particulier(self):
         """Test que le SIRET n'est pas obligatoire pour les particuliers"""
@@ -202,17 +202,17 @@ class TestRaccordementSiret(SouscriptionsTestMixin, TransactionCase):
         self.assertFalse(demande.siret)
 
         # Test création particulier avec SIRET (doit fonctionner aussi)
-        demande_avec_siret = self.create_base_demande(pro=False, siret='12345678901234')
+        demande_avec_siret = self.create_base_demande(pro=False, siret='73282932000074')
         self.assertFalse(demande_avec_siret.pro)
-        self.assertEqual(demande_avec_siret.siret, '12345678901234')
+        self.assertEqual(demande_avec_siret.siret, '73282932000074')
 
     def test_siret_format_validation(self):
         """Test de validation du format SIRET"""
         from odoo.exceptions import ValidationError
 
         # Test SIRET valide (14 chiffres)
-        demande_valid = self.create_base_demande(pro=True, siret='12345678901234')
-        self.assertEqual(demande_valid.siret, '12345678901234')
+        demande_valid = self.create_base_demande(pro=True, siret='73282932000074')
+        self.assertEqual(demande_valid.siret, '73282932000074')
 
         # Test SIRET trop court
         with self.assertRaises(ValidationError) as cm:
@@ -221,7 +221,7 @@ class TestRaccordementSiret(SouscriptionsTestMixin, TransactionCase):
 
         # Test SIRET trop long
         with self.assertRaises(ValidationError) as cm:
-            self.create_base_demande(pro=True, siret='123456789012345')
+            self.create_base_demande(pro=True, siret='732829320000745')
         self.assertIn('14 chiffres', str(cm.exception))
 
         # Test SIRET avec lettres
@@ -240,8 +240,8 @@ class TestRaccordementSiret(SouscriptionsTestMixin, TransactionCase):
 
         # SIRET avec espaces : accepté car la validation nettoie les
         # caractères non numériques avant de compter les 14 chiffres
-        demande = self.create_base_demande(pro=True, siret='123 456 789 012 34')
-        self.assertEqual(demande.siret, '123 456 789 012 34')
+        demande = self.create_base_demande(pro=True, siret='732 829 320 000 74')
+        self.assertEqual(demande.siret, '732 829 320 000 74')
 
         # SIRET trop court même après nettoyage : refusé
         with self.assertRaises(ValidationError) as cm:
@@ -261,10 +261,10 @@ class TestRaccordementSiret(SouscriptionsTestMixin, TransactionCase):
         self.assertIn('SIRET est obligatoire', str(cm.exception))
 
         # Ajouter un SIRET puis passer en PRO (doit fonctionner)
-        demande.siret = '12345678901234'
+        demande.siret = '73282932000074'
         demande.pro = True
         self.assertTrue(demande.pro)
-        self.assertEqual(demande.siret, '12345678901234')
+        self.assertEqual(demande.siret, '73282932000074')
 
 
 @tagged('souscriptions', 'souscriptions_raccordement', 'post_install', '-at_install')
@@ -354,7 +354,7 @@ class TestRaccordementWorkflow(SouscriptionsTestMixin, TransactionCase):
             pro=True,
             contact_nom='SARL Test Énergie',  # Nom de société
             contact_prenom='',  # Pas de prénom pour une société
-            siret='12345678901234',  # SIRET valide (14 chiffres)
+            siret='73282932000074',  # SIRET valide (14 chiffres)
         )
 
         # Passer à l'étape finale
@@ -374,8 +374,7 @@ class TestRaccordementWorkflow(SouscriptionsTestMixin, TransactionCase):
         self.assertTrue(partner.is_company)  # C'est une société
 
         # Vérifier SIRET seulement si le champ existe (dépend de l10n_fr)
-        if 'siret' in self.env['res.partner']._fields:
-            self.assertEqual(partner.siret, '12345678901234')  # SIRET transmis
+        self.assertEqual(partner._get_additional_identifier('FR_SIRET'), '73282932000074')
 
         # Vérifier les données de la souscription
         souscription = demande.souscription_id
@@ -495,7 +494,6 @@ class TestRaccordementWorkflow(SouscriptionsTestMixin, TransactionCase):
                 'name': 'Ancien Nom',
                 'email': 'test@example.com',
                 'city': 'Ancienne Ville',
-                'is_company': False,
             }
         )
 
@@ -523,7 +521,6 @@ class TestRaccordementWorkflow(SouscriptionsTestMixin, TransactionCase):
                 'name': 'Jean Dupont',
                 'email': 'test@example.com',
                 'city': 'Ancienne Ville',
-                'is_company': False,
             }
         )
 
@@ -531,7 +528,7 @@ class TestRaccordementWorkflow(SouscriptionsTestMixin, TransactionCase):
             pro=True,
             contact_nom='SARL Test Énergie',
             contact_prenom='',
-            siret='12345678901234',
+            siret='73282932000074',
         )
         demande.stage_id = self.stage_final
 
@@ -554,7 +551,7 @@ class TestRaccordementWorkflow(SouscriptionsTestMixin, TransactionCase):
                 'name': 'Ancienne SARL',
                 'email': 'test@example.com',
                 'city': 'Ancienne Ville',
-                'is_company': True,
+                'additional_identifiers': {'FR_SIRET': '73282932000074'},
             }
         )
 
@@ -575,7 +572,6 @@ class TestRaccordementWorkflow(SouscriptionsTestMixin, TransactionCase):
             {
                 'name': 'Ancien Nom',
                 'email': 'Test@Example.com',
-                'is_company': False,
             }
         )
 
@@ -593,7 +589,6 @@ class TestRaccordementWorkflow(SouscriptionsTestMixin, TransactionCase):
             {
                 'name': 'Ancien Contact Archivé',
                 'email': 'test@example.com',
-                'is_company': False,
                 'active': False,
             }
         )

@@ -23,7 +23,7 @@ tests/
 
 ## 🚀 Lancement des tests
 
-Le module cible **Odoo 19**. La méthode recommandée et reproductible (identique
+Le module cible **Odoo 20**. La méthode recommandée et reproductible (identique
 à la CI) passe par Docker : aucune installation locale d'Odoo n'est requise.
 
 ### Le plus simple : le script fourni
@@ -34,7 +34,7 @@ Le module cible **Odoo 19**. La méthode recommandée et reproductible (identiqu
 #             LOG_LEVEL=info ./scripts/run-tests.sh
 ```
 
-Le script démarre PostgreSQL, installe le module sur `odoo:19`, lance la suite,
+Le script démarre PostgreSQL, installe le module sur `odoo:20`, lance la suite,
 nettoie les conteneurs, et **préserve le code de sortie** (un test en échec fait
 échouer le script). Il masque uniquement les lignes de bruit docutils
 `<string>:N: (ERROR/3) ...` émises par la description du module *core* `mail`
@@ -48,13 +48,13 @@ cd <racine du dépôt>
 # 1. Démarrer PostgreSQL sur un réseau dédié
 docker network create odoo-test
 docker run -d --name souscriptions-pg --network odoo-test \
-  -e POSTGRES_USER=odoo -e POSTGRES_PASSWORD=odoo -e POSTGRES_DB=postgres postgres:15
+  -e POSTGRES_USER=odoo -e POSTGRES_PASSWORD=odoo -e POSTGRES_DB=postgres postgres:16
 
 # 2. Installer le module et lancer toute la suite (base jetable)
 docker run --rm --network odoo-test \
   -e HOST=souscriptions-pg -e USER=odoo -e PASSWORD=odoo \
   -v "$PWD:/mnt/extra-addons/souscriptions_odoo:ro" \
-  odoo:19 odoo \
+  odoo:20 odoo \
     --addons-path=/usr/lib/python3/dist-packages/odoo/addons,/mnt/extra-addons \
     -d test_db -i souscriptions_odoo \
     --test-enable --test-tags /souscriptions_odoo \
@@ -72,7 +72,7 @@ Le code de sortie est non nul si un test échoue (utile en script/CI).
 > reconstruit `--db_host` à partir de `HOST` (valeur par défaut `db`) et l'ajoute
 > *après* la commande, écrasant tout `--db_host` fourni en ligne de commande.
 
-### Si une instance Odoo 19 est disponible localement
+### Si une instance Odoo 20 est disponible localement
 
 ```bash
 # Toute la suite du module
@@ -99,7 +99,7 @@ odoo -d test_db -u souscriptions_odoo --test-enable --test-tags :TestGrillePrix 
 ### Intégration continue
 
 Le workflow [`.github/workflows/tests.yml`](../.github/workflows/tests.yml)
-exécute automatiquement cette suite (PostgreSQL 15 + `odoo:19`) à chaque push
+exécute automatiquement cette suite (PostgreSQL 16 + `odoo:20`) à chaque push
 sur `main` et à chaque pull request. Le badge d'état figure dans le README.
 
 ### Suites actives
@@ -271,6 +271,6 @@ docker exec -it souscriptions-pg psql -U odoo -d test_db
 
 ## 📚 Ressources
 
-- [Documentation tests Odoo](https://www.odoo.com/documentation/19.0/developer/reference/backend/testing.html)
-- [TransactionCase API](https://www.odoo.com/documentation/19.0/developer/reference/backend/testing.html#odoo.tests.common.TransactionCase)
-- [Tags de test](https://www.odoo.com/documentation/19.0/developer/reference/backend/testing.html#test-selection)
+- [Documentation tests Odoo](https://www.odoo.com/documentation/20.0/developer/reference/backend/testing.html)
+- [TransactionCase API](https://www.odoo.com/documentation/20.0/developer/reference/backend/testing.html#odoo.tests.common.TransactionCase)
+- [Tags de test](https://www.odoo.com/documentation/20.0/developer/reference/backend/testing.html#test-selection)

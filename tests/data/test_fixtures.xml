@@ -5,7 +5,6 @@
     <!-- Clients de test -->
     <record id="partner_test_marie" model="res.partner">
         <field name="name">Marie Dupont Test</field>
-        <field name="is_company">False</field>
         <field name="street">15 rue des Tests Unitaires</field>
         <field name="city">Rennes</field>
         <field name="zip">35000</field>
@@ -16,7 +15,6 @@
 
     <record id="partner_test_jean" model="res.partner">
         <field name="name">Jean Martin Test</field>
-        <field name="is_company">False</field>
         <field name="street">8 avenue des Tests HP/HC</field>
         <field name="city">Nantes</field>
         <field name="zip">44000</field>
@@ -27,7 +25,7 @@
 
     <record id="partner_test_entreprise" model="res.partner">
         <field name="name">Entreprise Test SARL</field>
-        <field name="is_company">True</field>
+        <field name="additional_identifiers" eval="{'FR_SIRET': '73282932000074'}"/>
         <field name="street">3 place des Tests Pro</field>
         <field name="city">Saint-Malo</field>
         <field name="zip">35400</field>
@@ -38,7 +36,6 @@
 
     <record id="partner_test_solidaire" model="res.partner">
         <field name="name">Sophie Leroy Test</field>
-        <field name="is_company">False</field>
         <field name="street">12 rue des Tests Solidaires</field>
         <field name="city">Lorient</field>
         <field name="zip">56100</field>

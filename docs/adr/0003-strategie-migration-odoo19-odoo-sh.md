@@ -23,3 +23,14 @@ La production tourne déjà sur **odoo.sh en version 17**, sur des **abonnements
 ## Raison
 
 Sur de vraies factures inaltérables, on veut un grand livre *ennuyeux et intact* (reprise complète managée) et une bascule métier *faite une fois, correctement* (fenêtre unique répétée sur staging), pas une migration rapide tributaire d'un calendrier. La réécriture « propre » concerne le schéma *du module*, pas la comptabilité.
+
+## Amendement (16/12/2026) : la cible devient Odoo 20
+
+Odoo 20 est sortie en septembre 2026 et le support standard de la 17 a pris fin le même mois. La
+production EDN est toujours en 17 : on vise directement **17 → 20**, en une seule bascule, sans
+compatibilité 19 dans le module. Le reste de la décision (reprise complète, répétitions sur
+*staging*, bascule unique) est inchangé.
+
+Point à vérifier en répétition : Odoo 20 **calcule** `is_company` (numéro de TVA) au lieu de le
+laisser cocher. Le module y ajoute le SIRET ; une société de la base 17 sans TVA ni SIRET
+redeviendrait un particulier (prix TTC au contrat, majoration PRO masquée).

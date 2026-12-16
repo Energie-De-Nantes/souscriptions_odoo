@@ -366,31 +366,72 @@ class PortalIntegrationTestCase(SouscriptionsTestMixin, HttpCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('PDL_TEST_STANDARD', response.text)
 
+    def test_portail_ne_lit_que_ses_propres_donnees(self):
+        """L'ORM (donc le RPC) cloisonne relevés, consentements et factures :
+        rien d'autrui, et jamais une facture en brouillon."""
+        intrus = self.env['res.users'].create(
+            {
+                'name': 'Intrus Portail',
+                'login': 'intrus_portail',
+                'group_ids': [(6, 0, [self.env.ref('base.group_portal').id])],
+            }
+        )
+        titulaire = self.env['res.users'].create(
+            {
+                'login': 'titulaire_portail',
+                'partner_id': self.partner_test.id,
+                'group_ids': [(6, 0, [self.env.ref('base.group_portal').id])],
+            }
+        )
+        periode = self.env['souscription.periode'].create(
+            {
+                'souscription_id': self.souscription_base.id,
+                'date_debut': date(2024, 5, 1),
+                'date_fin': date(2024, 5, 31),
+                'type_periode': 'mensuelle',
+                'energie_base_kwh': 100.0,
+                'releve_ids': [(0, 0, {'date': date(2024, 5, 1), 'nature': 'reel'})],
+            }
+        )
+        consentement = self.souscription_base.enregistrer_consentement('courbe_charge', source='test')
+        consentement = consentement or self.env['souscription.consentement'].search(
+            [('souscription_id', '=', self.souscription_base.id)], limit=1
+        )
+        self.assertTrue(periode.releve_ids and consentement, 'précondition')
+        for enregistrement in (periode.releve_ids, consentement):
+            modele = self.env[enregistrement._name]
+            domaine = [('id', 'in', enregistrement.ids)]
+            self.assertTrue(modele.with_user(titulaire).search(domaine), enregistrement._name)
+            self.assertFalse(modele.with_user(intrus).search(domaine), enregistrement._name)
+
+        facture = periode._creer_facture()
+        Move = self.env['account.move']
+        self.assertFalse(Move.with_user(titulaire).search([('id', '=', facture.id)]), 'brouillon invisible')
+        facture.action_post()
+        self.assertTrue(Move.with_user(titulaire).search([('id', '=', facture.id)]))
+        self.assertFalse(Move.with_user(intrus).search([('id', '=', facture.id)]))
+
     def test_portal_permissions_consistency(self):
         """Les droits portail (lecture seule) sont cohérents."""
         portal_group = self.env.ref('base.group_portal')
 
-        access = self.env['ir.model.access'].search(
+        access = self.env['ir.access'].search(
             [
                 ('model_id.model', '=', 'souscription.souscription'),
                 ('group_id', '=', portal_group.id),
             ]
         )
         self.assertTrue(access, 'Accès portal aux souscriptions requis')
-        self.assertTrue(access.perm_read, 'Lecture autorisée')
-        self.assertFalse(access.perm_write, 'Écriture interdite')
-        self.assertFalse(access.perm_create, 'Création interdite')
-        self.assertFalse(access.perm_unlink, 'Suppression interdite')
+        self.assertEqual(access.operation, 'r', 'Lecture seule')
 
-        access = self.env['ir.model.access'].search(
+        access = self.env['ir.access'].search(
             [
                 ('model_id.model', '=', 'souscription.periode'),
                 ('group_id', '=', portal_group.id),
             ]
         )
         self.assertTrue(access, 'Accès portal aux périodes requis')
-        self.assertTrue(access.perm_read, 'Lecture autorisée')
-        self.assertFalse(access.perm_write, 'Écriture interdite')
+        self.assertEqual(access.operation, 'r', 'Lecture seule')
 
 
 @tagged('post_install', '-at_install', 'portal', 'souscriptions_releve')

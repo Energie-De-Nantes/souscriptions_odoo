@@ -8,7 +8,6 @@
         <!-- Client particulier BASE -->
         <record id="demo_client_particulier_base" model="res.partner">
             <field name="name">Marie Dupont</field>
-            <field name="is_company">False</field>
             <field name="street">15 rue des Énergies Vertes</field>
             <field name="city">Rennes</field>
             <field name="zip">35000</field>
@@ -20,7 +19,6 @@
         <!-- Client particulier HP/HC -->
         <record id="demo_client_particulier_hphc" model="res.partner">
             <field name="name">Jean Martin</field>
-            <field name="is_company">False</field>
             <field name="street">8 avenue du Développement Durable</field>
             <field name="city">Nantes</field>
             <field name="zip">44000</field>
@@ -32,7 +30,7 @@
         <!-- Client PRO -->
         <record id="demo_client_pro" model="res.partner">
             <field name="name">Boulangerie Bio du Coin</field>
-            <field name="is_company">True</field>
+            <field name="additional_identifiers" eval="{'FR_SIRET': '73282932000074'}"/>
             <field name="street">3 place du Marché</field>
             <field name="city">Saint-Malo</field>
             <field name="zip">35400</field>
@@ -44,7 +42,6 @@
         <!-- Client solidaire -->
         <record id="demo_client_solidaire" model="res.partner">
             <field name="name">Sophie Leroy</field>
-            <field name="is_company">False</field>
             <field name="street">12 rue de la Solidarité</field>
             <field name="city">Lorient</field>
             <field name="zip">56100</field>
@@ -223,7 +220,6 @@
              système pour ces mois. -->
         <record id="demo_client_migre_lisse" model="res.partner">
             <field name="name">Amélie Rousseau</field>
-            <field name="is_company">False</field>
             <field name="street">27 rue de la Bascule</field>
             <field name="city">Nantes</field>
             <field name="zip">44100</field>

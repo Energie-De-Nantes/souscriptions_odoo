@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## About This Codebase
 
-This is an Odoo addon for managing electricity subscriptions ("Souscriptions") for French energy providers. The codebase targets **Odoo 19**.
+This is an Odoo addon for managing electricity subscriptions ("Souscriptions") for French energy providers. The codebase targets **Odoo 20**.
 
 The rebuild is guided by `AUDIT_REFONTE.md` and tracked in the GitHub milestone "Refonte Odoo 19" (issues #10–#22). **Division of responsibility**: all domain/métier logic (Enedis flux ingestion, périmètre, energy by cadran, TURPE, accise) lives in [electricore](https://github.com/Energie-De-Nantes/electricore), deployed with a REST API. This Odoo module keeps only legal accounting, price grids, invoicing, the customer portal, and the raccordement workflow. electricore feeds the billing periods via its API.
 
@@ -26,7 +26,7 @@ The rebuild is guided by `AUDIT_REFONTE.md` and tracked in the GitHub milestone 
 ## Development Environment
 
 ### Odoo Version Requirements
-**Odoo 19** — the module is validated against the `odoo:19.0` Docker image.
+**Odoo 20** — the module is validated against the `odoo:20.0` Docker image.
 
 ### Standard Development Commands
 ```bash
@@ -39,7 +39,7 @@ odoo -d your_database --dev=reload,qweb,werkzeug,xml
 ```
 
 ### Testing
-The suite lives in `tests/` (TransactionCase + HttpCase). Run it against Odoo 19:
+The suite lives in `tests/` (TransactionCase + HttpCase). Run it against Odoo 20:
 
 ```bash
 odoo -d test_db -i souscriptions_odoo --test-enable --test-tags /souscriptions_odoo --stop-after-init
@@ -76,7 +76,7 @@ Unlike standard subscriptions, electricity supply requires:
 - `security/`: access control rules
 
 ## Dependencies
-- **Odoo Core**: base, mail, contacts, account, portal (Odoo 19)
+- **Odoo Core**: base, mail, contacts, account, portal (Odoo 20)
 - **Localization**: babel.dates for French date formatting
 - **External service**: electricore REST API for all métier calculations
 

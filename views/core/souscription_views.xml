@@ -16,21 +16,21 @@
                     <widget name="web_ribbon" title="Archivée" bg_color="text-bg-danger" invisible="active"/>
                     <field name="active" invisible="1"/>
                     <div class="oe_button_box" name="button_box">
-                        <button class="oe_stat_button" type="object" name="action_voir_factures" icon="fa-pencil-square-o">
+                        <button class="oe_stat_button" type="object" name="action_voir_factures" icon="edit_square">
                             <field name="facture_count" widget="statinfo" string="Factures"/>
                         </button>
                         <!-- Entrée unique de la régularisation (#236) : trouve ou crée le
                              brouillon — le header reste réservé à la RSC (refonte #246). -->
-                        <button class="oe_stat_button" type="object" name="action_regulariser" icon="fa-balance-scale"
+                        <button class="oe_stat_button" type="object" name="action_regulariser" icon="balance"
                                 invisible="etat == 'en_instance'">
                             <field name="regularisation_count" widget="statinfo" string="Régularisations"/>
                         </button>
-                        <button class="oe_stat_button" type="object" name="action_apercu_portail" icon="fa-globe">
+                        <button class="oe_stat_button" type="object" name="action_apercu_portail" icon="public">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Aperçu portail</span>
                             </div>
                         </button>
-                        <button class="oe_stat_button" type="object" name="action_ouvrir_chronologie" icon="fa-history"
+                        <button class="oe_stat_button" type="object" name="action_ouvrir_chronologie" icon="history"
                                 groups="souscriptions_odoo.group_souscriptions_user">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Chronologie</span>

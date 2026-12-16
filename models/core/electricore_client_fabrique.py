@@ -108,9 +108,9 @@ class SouscriptionElectricoreClient(models.AbstractModel):
         # saut de ligne parasite — httpx refuse toute URL contenant '\n'.
         # Repli env var (dev) : évite de re-cliquer les paramètres système après
         # chaque reset de base. Le paramètre système (prod) reste prioritaire.
-        url = (ICP.get_param('souscriptions.electricore_url') or os.environ.get('ELECTRICORE_URL', '')).strip()
+        url = (ICP.get_str('souscriptions.electricore_url') or os.environ.get('ELECTRICORE_URL', '')).strip()
         api_key = (
-            ICP.get_param('souscriptions.electricore_api_key') or os.environ.get('ELECTRICORE_API_KEY', '')
+            ICP.get_str('souscriptions.electricore_api_key') or os.environ.get('ELECTRICORE_API_KEY', '')
         ).strip()
         if not url or not api_key:
             raise UserError(

@@ -7,7 +7,7 @@ le niveau de saisie suit le compteur. Champs compat retirés des vues.
 
 from datetime import date
 
-from odoo.tests.common import Form, tagged
+from odoo.tests import Form, tagged
 
 from .common import SouscriptionsTestCase
 

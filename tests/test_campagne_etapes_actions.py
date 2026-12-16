@@ -856,7 +856,7 @@ class TestCampagneEtapeEmettreFactures(SouscriptionsTestCase):
         EXACTEMENT le même point de couture (`account.move._post`, ADR 0032)
         — même tampon de provision, même imputation FIFO de chèque énergie,
         quel que soit le chemin emprunté."""
-        partner_masse = self.env['res.partner'].create({'name': 'Souscripteur masse', 'is_company': False})
+        partner_masse = self.env['res.partner'].create({'name': 'Souscripteur masse'})
         souscription_masse = self.env['souscription.souscription'].create(
             {
                 'partner_id': partner_masse.id,

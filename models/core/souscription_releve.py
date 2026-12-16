@@ -100,15 +100,10 @@ class SouscriptionReleve(models.Model):
         "pour les relevés d'événement C15).",
     )
 
-    # Verrou de facturation étendu à l'enfant (#56 / ADR 0014-0015, condition
-    # dérivée amendée #267). Symétrique de `souscription.periode._est_facturee_emise` :
-    # dès qu'une Facture qui référence la Période est **émise** (postée) — ou
-    # qu'elle porte une facture legacy (#107) —, ses relevés sont figés,
-    # sinon le justificatif d'index pourrait diverger silencieusement de la
-    # facture émise. Pendant la fenêtre brouillon (Facture pas encore
-    # postée), les relevés restent librement éditables — même condition que
-    # le verrou de la Période elle-même. Pour corriger après émission : un
-    # avoir ou une régularisation.
+    # Verrou de facturation étendu à l'enfant (#56, ADR 0015) : dès que la Période
+    # est facturée (`_est_facturee_emise`), ses relevés sont figés, sinon le
+    # justificatif d'index divergerait de la facture émise. Pour corriger ensuite :
+    # un avoir ou une régularisation.
     def _check_periode_non_facturee(self, periodes):
         for periode in periodes:
             if periode._est_facturee_emise():

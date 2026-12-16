@@ -70,27 +70,12 @@ class TestPeriodeSnapshotType(SouscriptionsTestCase):
         periode.write({'provision_base_kwh': 250.0})
         self.assertEqual(periode.provision_base_kwh, 250.0)
 
-    def test_periode_editable_avec_facture_brouillon(self):
-        """AC #267 : une facture en BROUILLON qui référence la période ne la
-        fige plus — le gel suit l'émission, pas l'existence de la facture.
-        Preuve, sans migration de données, que les Périodes gelées sous
-        l'ancien régime (facture_id truthy = gelée) avec facture encore en
-        brouillon sont DE FAIT dé-gelées par la condition dérivée."""
-        periode = self._periode(self.souscription_base, provision_base_kwh=100.0, energie_base_kwh=100.0)
-        facture = periode._creer_facture()  # brouillon → période toujours éditable
-        self.assertEqual(facture.state, 'draft')
-
-        periode.write({'provision_base_kwh': 999.0})  # ne lève rien
-
-        self.assertEqual(periode.provision_base_kwh, 999.0)
-
     def test_periode_figee_a_lemission(self):
         """Dès qu'une facture ÉMISE (postée) référence la période, ses champs
         facturables sont figés : toute réécriture est rejetée (UserError), y
         compris via RPC (#14, condition dérivée amendée #267)."""
         periode = self._periode(self.souscription_base, provision_base_kwh=100.0, energie_base_kwh=100.0)
-        facture = periode._creer_facture()
-        facture.action_post()  # émission → période figée
+        periode._facturer()
 
         with self.assertRaises(UserError):
             periode.write({'provision_base_kwh': 999.0})
@@ -106,8 +91,7 @@ class TestPeriodeSnapshotType(SouscriptionsTestCase):
         self.souscription_base.lisse = True
         periode = self._periode(self.souscription_base, provision_base_kwh=100.0, energie_base_kwh=100.0)
         self.assertTrue(periode.lisse_periode, 'snapshotté depuis la souscription à la création')
-        facture = periode._creer_facture()
-        facture.action_post()  # émission → période figée
+        periode._facturer()
 
         with self.assertRaises(UserError):
             periode.write({'lisse_periode': False})

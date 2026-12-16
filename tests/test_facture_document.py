@@ -37,7 +37,7 @@ class TestFactureEnergieDocument(SouscriptionsTestMixin, HttpCase):
                 'turpe_variable': 4.2,
             }
         )
-        cls.facture_test = periode._creer_facture()
+        cls.facture_test = periode._facturer()
 
     def test_facture_energie_pdf(self):
         """Le PDF de la facture d'énergie se génère sans erreur."""

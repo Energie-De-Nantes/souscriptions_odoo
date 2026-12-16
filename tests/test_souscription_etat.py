@@ -263,8 +263,7 @@ class TestEtatEnAttenteCloture(SouscriptionsTestCase):
     « clôture soldée » : la Période contenant `date_fin` est facturée ET (une
     Régularisation de clôture est émise OU rien à solder). Aucun statut à la
     main — dérivé des mêmes faits que `test_regularisation_tampon.py` (le
-    tampon d'émission pose `souscription.periode.regularisation_id`, jamais
-    au brouillon)."""
+    tampon d'émission pose `souscription.periode.regularisation_id`)."""
 
     def _grille_moulin(self, name):
         """Grille dédiée (régime `moulin`) : n'entre pas en collision avec
@@ -343,8 +342,7 @@ class TestEtatEnAttenteCloture(SouscriptionsTestCase):
         regularisation = self.env['souscription.regularisation'].create({'souscription_id': souscription.id})
         with self._sans_appel_reseau():
             regularisation._recalculer()
-        facture = regularisation._creer_facture()
-        facture.action_post()
+        regularisation._facturer()
 
         self.assertEqual(periode.regularisation_id, regularisation)
         self.assertEqual(souscription.etat, 'resiliee')

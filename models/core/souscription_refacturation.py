@@ -72,7 +72,7 @@ class SouscriptionRefacturation(models.Model):
 
     # Mise en attente manuelle par le·la facturiste sur un doute (ADR 0012) :
     # opt-out de la facturation automatique. Tant que coché et non facturée, la
-    # prestation est exclue de creer_factures() (cf. _facturer_refacturations).
+    # prestation reste en file (cf. souscription.periode._facturer).
     en_attente = fields.Boolean(string='En attente', default=False)
 
     # État dérivé pour le groupage/les stats de l'écran de vérification (ADR 0012).
@@ -83,7 +83,6 @@ class SouscriptionRefacturation(models.Model):
         [
             ('a_refacturer', 'À refacturer'),
             ('en_attente', 'En attente'),
-            ('facturee', 'Facturée'),
             ('emise', 'Émise'),
         ],
         string='État',
@@ -91,11 +90,11 @@ class SouscriptionRefacturation(models.Model):
         store=True,
     )
 
-    @api.depends('facture_id', 'facture_id.state', 'en_attente')
+    @api.depends('facture_id', 'en_attente')
     def _compute_etat(self):
         for presta in self:
             if presta.facture_id:
-                presta.etat = 'emise' if presta.facture_id.state == 'posted' else 'facturee'
+                presta.etat = 'emise'
             elif presta.en_attente:
                 presta.etat = 'en_attente'
             else:
@@ -214,13 +213,6 @@ class SouscriptionRefacturation(models.Model):
         de la souscription fautive, au point d'échec (#341, ADR 0036 décision
         8a), en plus du log (trace complète pour l'outillage).
 
-        Régénération au fil de l'eau (#267, point d'entrée (c)) : une fois le
-        lot inséré, les brouillons mensuels non émis des souscriptions
-        touchées sont recomposés (`_recomposer_brouillons_mensuels`) — la
-        re-génération à l'émission (#266) suffit déjà à la conformité du
-        document final, mais le·la facturiste doit voir la nouvelle
-        Refacturation rassemblée AVANT d'émettre, pas seulement après.
-
         Returns:
             tuple[list[str], list[str], list[str]] : `(creees, ignorees,
             erreurs)`, trois listes de libellés (référence de la ligne).
@@ -234,7 +226,6 @@ class SouscriptionRefacturation(models.Model):
             for s in self.env['souscription.souscription'].search([('ref_situation_contractuelle', 'in', list(rscs))])
         }
         creees, ignorees, erreurs = [], [], []
-        souscriptions_touchees = set()
         for ligne in lignes:
             if ligne['reference'] in existantes:
                 continue
@@ -246,7 +237,6 @@ class SouscriptionRefacturation(models.Model):
                 with self.env.cr.savepoint():
                     self.create(self._vals_prestation(ligne, souscription))
                 creees.append(ligne['reference'])
-                souscriptions_touchees.add(souscription.id)
             except Exception as exc:
                 _logger.warning('Sync prestation %s : échec, ligne sautée.', ligne.get('reference'), exc_info=True)
                 souscription.message_post(
@@ -263,31 +253,7 @@ class SouscriptionRefacturation(models.Model):
                         souscription.id,
                     )
                 )
-        self._recomposer_brouillons_mensuels(souscriptions_touchees)
         return creees, ignorees, erreurs
-
-    def _recomposer_brouillons_mensuels(self, souscription_ids):
-        """Recompose les brouillons mensuels (source Période, pas
-        Régularisation) NON ÉMIS des souscriptions dont une nouvelle
-        Refacturation vient d'être insérée (#267, point d'entrée (c)) — pour
-        que le·la facturiste voie tout de suite la ligne rassemblée sur le
-        document qu'il·elle s'apprête à émettre. Aucun effet sur une facture
-        déjà émise (filtre `state == 'draft'`) : la re-génération à
-        l'émission (#266) reste le filet de sécurité final.
-
-        Point d'entrée (c) : carte complète des 5 points d'entrée dans la
-        bannière « Régénération au fil de l'eau » de `account_move.py`."""
-        if not souscription_ids:
-            return
-        brouillons = self.env['account.move'].search(
-            [
-                ('souscription_id', 'in', list(souscription_ids)),
-                ('state', '=', 'draft'),
-                ('periode_id', '!=', False),
-            ]
-        )
-        for move in brouillons:
-            move._recomposer_lignes_generees()
 
     @api.model
     def _vals_prestation(self, ligne, souscription):
@@ -322,12 +288,6 @@ class SouscriptionRefacturation(models.Model):
         choisi par la *nature* et le *tarif solidaire* de la souscription : il
         porte le compte + la TVA (ADR 0009 §5, ADR 0013). La ligne ne surcharge
         que libellé/prix/quantité. Ne crée aucun `account.move`.
-
-        Porte `souscription_ligne_generee = True` (#266, ADR 0014 amendé) :
-        une Refacturation rassemblée est TOUJOURS une ligne générée, jamais
-        une retouche manuelle — posé ici, une fois pour toutes, que le
-        rassemblement se fasse à la création (`souscription._facturer_refacturations`)
-        ou à la re-génération de l'émission (`account.move._composer_lignes_generees`).
         """
         self.ensure_one()
         produit = self.env['souscription.produit'].produit_refacturation(
@@ -341,7 +301,6 @@ class SouscriptionRefacturation(models.Model):
                 'name': self.libelle,
                 'quantity': self.quantite,
                 'price_unit': self.prix,
-                'souscription_ligne_generee': True,
             },
         )
 
@@ -352,6 +311,6 @@ class SouscriptionRefacturation(models.Model):
         lignes = []
         for titre, groupe in (('Prestations Enedis', self - gestes), ('Gestes commerciaux', gestes)):
             if groupe:
-                section = {'display_type': 'line_section', 'name': titre, 'souscription_ligne_generee': True}
-                lignes += [(0, 0, section)] + [refacturation._composer_ligne() for refacturation in groupe]
+                lignes.append((0, 0, {'display_type': 'line_section', 'name': titre}))
+                lignes += [refacturation._composer_ligne() for refacturation in groupe]
         return lignes

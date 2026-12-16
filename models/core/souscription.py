@@ -3,6 +3,7 @@ import logging
 from dateutil.relativedelta import relativedelta
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
+from psycopg2 import OperationalError
 
 _logger = logging.getLogger(__name__)
 
@@ -281,12 +282,9 @@ class Souscription(models.Model):
         de clôture est émise OU rien à solder). Aucun statut à la main.
 
         « Émise » : `periode.regularisation_id` n'est posé que par
-        `souscription.regularisation._solder_provisions()`, appelée
-        uniquement depuis `account.move._post()` sur les factures qui
-        viennent d'être postées — jamais au brouillon (tranche 6, #238). Le
-        champ trace donc exactement le fait « une Régularisation qui couvre
-        cette Période a été émise », pas seulement « facturée » (`etat ==
-        'facturee'` inclut le brouillon d'une facture pas encore postée).
+        `souscription.regularisation._solder_provisions()`, à l'émission de la
+        facture : le champ trace donc exactement le fait « une Régularisation qui
+        couvre cette Période a été émise ».
 
         « Rien à solder » : non-lissé (écarts nuls par construction — le
         tampon de facturation pose `provision := energie` à chaque
@@ -918,76 +916,51 @@ class Souscription(models.Model):
             vals['date_retrait'] = date_retrait
         return self.env['souscription.consentement'].create(vals)
 
-    def creer_factures(self):
-        """Crée, en brouillon, les factures des périodes non encore facturées
-        (l'émission — le geste qui poste et impute le chèque énergie,
-        #265 — reste un pas distinct, cf. ``account.move._post``).
+    def _facturer(self, mois):
+        """UNE opération par contrat (#407) : facture, émet et met en envoi ses
+        Périodes en attente, jusqu'à `mois` compris et dans l'ordre — un mois
+        d'avance attend sa propre campagne, un mois en retard est rattrapé ici.
 
-        Orchestrateur : pour chaque souscription, boucle sur ses périodes sans
-        facture (garde anti-doublon) et délègue la création à la période
-        (``periode._creer_facture``). La composition des lignes et la création du
-        ``account.move`` vivent désormais sur la Période (ADR 0006).
-
-        Une Période d'ouverture (#107) est déjà facturée côté legacy
-        (``facture_legacy_ref``) même si elle n'a pas de ``facture_id`` (pas de
-        move dans ce système) : l'anti-doublon l'exclut aussi, pour ne jamais
-        émettre une seconde facture sur un mois déjà réglé en prod.
-
-        Une Période de la pile « À la main » (#405) attend sa vérification :
-        elle est laissée de côté, sans retenir les autres.
-        """
-        _logger.info(f'Créer factures appelé pour {len(self)} souscriptions')
-
-        for souscription in self:
-            if not souscription.partner_id:
-                _logger.warning(f'Souscription {souscription.name} sans partenaire, ignorée')
-                continue
-
-            premiere_facture = self.env['account.move']
-            a_facturer = souscription.periode_ids.filtered(
-                lambda p: not p.facture_id and not p.facture_legacy_ref and not p.a_la_main
-            )
-            for periode in a_facturer:
-                try:
-                    facture = periode._creer_facture()
-                    premiere_facture = premiere_facture or facture
-                    _logger.info(f'Facture {facture.name} créée pour période {periode.mois_annee}')
-                except Exception as e:
-                    _logger.error(f'Erreur création facture pour période {periode.mois_annee}: {e}')
-                    raise UserError(f'Erreur création facture pour {periode.mois_annee}: {e}')
-
-            # Rassemble les prestations en attente sur la première facture émise
-            # ce run, puis les flague (ADR 0009). Le flag les retire de la file,
-            # donc les périodes suivantes ne les re-facturent pas.
-            if premiere_facture:
-                souscription._facturer_refacturations(premiere_facture)
-
-    def _refacturations_a_rassembler(self, facture=None):
-        """Prestations *à refacturer* de cette Souscription pour `facture` :
-        non mises en attente (opt-out, ADR 0012) et — sans facture (jamais
-        encore rassemblées) OU déjà rassemblées sur `facture` elle-même.
-
-        Cette seconde branche est ce qui rend la méthode sûre à ré-appeler à
-        la re-génération de l'émission (#266, `account.move._composer_lignes_generees`) :
-        une presta déjà rassemblée sur CE move par le chemin de création
-        (`_facturer_refacturations`) ne doit pas disparaître de la file
-        seulement parce qu'elle porte déjà `facture_id` — sinon la
-        re-génération supprimerait sa ligne (flaguée) sans la recomposer.
-        Sans `facture` (défaut, chemin de création : le move n'existe pas
-        encore), seules les prestas jamais rassemblées comptent — comportement
-        inchangé."""
+        Tout ou rien : à la moindre erreur, rien n'est émis pour ce contrat, ses
+        Refacturations restent en file, et les Périodes tentées rejoignent la pile
+        « À la main » avec le message — donc jamais de nouvel essai avant qu'un
+        humain ne relance. Ne lève pas, pour ne pas arrêter les autres contrats."""
         self.ensure_one()
-        return self.refacturation_ids.filtered(
-            lambda p: not p.en_attente and (not p.facture_id or p.facture_id == facture)
-        )
+        # `sorted` sans clé : l'ordre du modèle, donc la date de début.
+        periodes = self.periode_ids.filtered_domain(self._domaine_periodes_a_facturer(mois)).sorted()
+        factures = self.env['account.move']
+        periode = periodes[:1]
+        try:
+            with self.env.cr.savepoint():
+                for periode in periodes:
+                    factures += periode._facturer()
+        except OperationalError:
+            raise  # conflit d'accès ou base perdue : pas la faute du contrat, la tâche de fond reprendra
+        except Exception as exc:
+            _logger.warning('Facturation de %s : échec.', self.name, exc_info=True)
+            periodes.echec_facturation = f'{periode.mois_annee} : {exc}'
+            return self.env['account.move']
+        return factures
 
-    def _facturer_refacturations(self, facture):
-        """Ajoute les prestations *à refacturer* comme lignes de `facture` et
-        pose leur `facture_id`. Responsabilité de la Souscription, pas de la
-        Période (ADR 0009)."""
+    @api.model
+    def _domaine_periodes_a_facturer(self, mois):
+        return [
+            ('mois', '<=', mois),
+            ('facture_id', '=', False),
+            ('facture_legacy_ref', '=', False),
+            ('a_la_main', '=', False),
+        ]
+
+    def _regulariser_cloture(self):
+        """Régularisation de clôture (#248, ADR 0031 décision 4), une
+        Régularisation ordinaire émise par le chemin ordinaire. Retourne la facture,
+        ou rien s'il n'y a rien à solder pour le moment : la dernière mensuelle
+        n'est pas encore facturée, ou aucun écart. Le contrat reste alors « en
+        attente de clôture » et revient au passage suivant."""
         self.ensure_one()
-        prestas = self._refacturations_a_rassembler(facture)
-        if not prestas:
-            return
-        facture.write({'invoice_line_ids': prestas._composer_lignes_groupees()})
-        prestas.facture_id = facture
+        periode = self._periode_cloture()
+        if not periode or not periode._est_facturee_emise():
+            return self.env['account.move']
+        regularisation = self._regularisation_brouillon()
+        regularisation._recalculer()
+        return regularisation._facturer() if regularisation.ligne_ids else self.env['account.move']

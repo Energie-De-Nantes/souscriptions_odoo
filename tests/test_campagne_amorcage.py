@@ -159,8 +159,7 @@ class TestCampagneAmorcagePasseComplete(SouscriptionsTestCase):
         self.assertFalse(etapes['verif_periodes'].fait)
         self.assertFalse(etapes['verif_refacturations'].valide)
         self.assertFalse(etapes['verif_refacturations'].fait)
-        self.assertFalse(etapes['creer_factures'].demande)
-        self.assertFalse(etapes['emettre_factures'].demande)
+        self.assertFalse(etapes['facturer'].en_cours)
 
 
 @tagged('souscriptions', 'souscriptions_campagne', 'post_install', '-at_install')

@@ -61,10 +61,9 @@ class TestPeriodeLignes(SouscriptionsTestCase):
         self._ecrire(periode)
         self.assertAlmostEqual(periode.montant_prevu, 237.23, places=2)
         self._signer(periode)
-        (self.c4 | self.souscription_base).creer_factures()
+        self.facturer(self.c4 | self.souscription_base)
         self.assertTrue(autre.facture_id)
         facture = periode.facture_id
-        facture.action_post()
         lignes = facture.invoice_line_ids.filtered(lambda l: l.display_type == 'product')
         self.assertEqual(lignes.mapped('name'), ['Énergie HPH', 'Dépassement'])
         self.assertEqual(lignes[0].tax_ids, self.tva, 'la TVA suit le produit')
@@ -76,7 +75,7 @@ class TestPeriodeLignes(SouscriptionsTestCase):
         periode = self._periode(self.c4)
         self._ecrire(periode)
         self._signer(periode)
-        periode._creer_facture().action_post()
+        periode._facturer()
         with self.assertRaises(UserError):
             periode.ligne_ids[0].prix_unitaire = 0.3
         with self.assertRaises(UserError):
@@ -113,13 +112,13 @@ class TestPeriodeLignes(SouscriptionsTestCase):
         self.assertGreater(avant, 0)
         periode.write({'jours': 20, 'puissance_moyenne_kva': 6.0})
         self.assertLess(periode.montant_prevu, avant)
-        abonnement = periode._creer_facture().invoice_line_ids.filtered(lambda l: 'Abonnement' in (l.name or ''))
+        abonnement = periode._facturer().invoice_line_ids.filtered(lambda l: 'Abonnement' in (l.name or ''))
         self.assertEqual(abonnement.filtered('product_id').quantity, 20)
 
     def test_montant_prevu_egal_a_la_facture(self):
         periode = self._periode(self.souscription_base, energie_base_kwh=280.0)
         prevu = periode.montant_prevu
-        self.assertAlmostEqual(prevu, periode._creer_facture().amount_untaxed, places=1)
+        self.assertAlmostEqual(prevu, periode._facturer().amount_untaxed, places=1)
 
     def test_puissance_une_seule_et_hors_grille_seulement_a_la_main(self):
         with self.assertRaises(ValidationError):
@@ -135,7 +134,7 @@ class TestPeriodeLignes(SouscriptionsTestCase):
         periode = self._periode(self.c4, energie_base_kwh=1000.0)
         self._ecrire(periode)
         self._signer(periode)
-        periode._creer_facture().action_post()
+        periode._facturer()
         periode.energie_base_kwh = 1200.0
         regularisation = self.env['souscription.regularisation'].create({'souscription_id': self.c4.id})
         with patcher_client_fabrique(client_flux_factice('meta_periodes', [])):

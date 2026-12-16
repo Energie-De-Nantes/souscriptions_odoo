@@ -3,8 +3,7 @@
 Hypothèse à vérifier (grill C1) : `account.move.periode_id` n'a pas
 `copy=False` (à la différence de `regularisation_id`, durci par le grill
 #259), donc l'avoir produit par `_reverse_moves()` porte le lien vers la
-Période. `_post()` filtre sur `is_facture_energie and state == 'draft'` — vrai
-pour cet avoir — et le recompose depuis la Période.
+Période. Rien ne doit pour autant le traiter comme une facture à composer.
 
 Ces tests assertent le comportement SOUHAITÉ : un avoir est un document de
 correction autonome, jamais une projection de la Période. S'ils échouent, le
@@ -22,8 +21,7 @@ from .common import SouscriptionsTestCase
 class TestAvoirSurFactureEnergie(SouscriptionsTestCase):
     def _periode_facturee_emise(self):
         periode = self.create_test_periode(self.souscription_base, energie_base_kwh=280.0)
-        facture = periode._creer_facture()
-        facture.action_post()
+        facture = periode._facturer()
         return periode, facture
 
     def test_avoir_ne_porte_pas_de_lignes_generees_en_double(self):
@@ -74,10 +72,8 @@ class TestAvoirSurFactureEnergie(SouscriptionsTestCase):
         )
 
     def test_avoir_ne_consomme_pas_le_cheque_energie(self):
-        """`_post` impute le chèque énergie sur le même filtre trop large
-        (`is_facture_energie`). Un avoir rend de l'argent au·à la
-        souscripteur·rice — il ne doit pas consommer le solde d'un chèque
-        d'État, qui n'est pas un moyen de paiement mais un tiers-payeur."""
+        """Un avoir rend de l'argent au·à la souscripteur·rice — il ne doit pas
+        consommer le solde d'un chèque d'État, tiers-payeur."""
         periode, facture = self._periode_facturee_emise()
         cheque = self.env['souscription.cheque_energie'].create(
             {

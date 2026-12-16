@@ -72,5 +72,4 @@ class SouscriptionPeriodeLigne(models.Model):
             'quantity': self.quantite,
             'price_unit': self.prix_unitaire,
             'product_uom_id': self.uom_id.id,
-            'souscription_ligne_generee': True,
         }

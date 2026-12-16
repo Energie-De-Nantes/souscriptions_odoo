@@ -128,7 +128,7 @@ class TestChequeEnergieImputer(SouscriptionsTestCase):
     plafond `min(solde, total)`, lettrage natif délégué (`_seek_for_lines()`
     + `reconcile()`, ADR 0026). Testée directement contre une Facture
     `out_invoice` NUE (ni `periode_id` ni `regularisation_id`) : le câblage
-    réel (`account.move._post()` -> `imputer()`) est couvert une seule fois,
+    réel (facturer -> `imputer()`) est couvert une seule fois,
     en intégration, côté `test_periode_facture.py`."""
 
     def _new_cheque(self, **kwargs):
@@ -145,8 +145,7 @@ class TestChequeEnergieImputer(SouscriptionsTestCase):
     def _new_facture(self, total, partner=None):
         """Facture `out_invoice` NUE et déjà POSTÉE : `imputer()` délègue au
         lettrage natif, qui exige des écritures postées des deux côtés — la
-        Facture n'étant ni Période ni Régularisation (`is_facture_energie`
-        False), `account.move._post()` ne déclenche pas lui-même `imputer()`
+        Facture n'étant ni Période ni Régularisation, rien n'appelle `imputer()`
         ici, la couture reste isolée pour ces tests."""
         produit = self.env.ref('souscriptions_odoo.souscriptions_product_energie_base')
         facture = self.env['account.move'].create(

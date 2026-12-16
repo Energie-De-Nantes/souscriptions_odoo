@@ -1,7 +1,7 @@
 from datetime import date
 
-from odoo.exceptions import UserError
 from odoo.tests.common import TransactionCase, tagged
+from odoo.tools import mute_logger
 
 from .common import ABO_ANNUEL_SOL, build_grille_lignes
 
@@ -67,7 +67,7 @@ class TestIntegration(TransactionCase):
         )
 
         # 3. Générer facture
-        souscription.creer_factures()
+        souscription._facturer(date(2099, 1, 1))
 
         # 4. Vérifications
         self.assertTrue(periode.facture_id)
@@ -124,7 +124,7 @@ class TestIntegration(TransactionCase):
         )
 
         # 3. Générer facture
-        souscription.creer_factures()
+        souscription._facturer(date(2099, 1, 1))
 
         # 4. Vérifications HP/HC
         facture = periode.facture_id
@@ -164,7 +164,7 @@ class TestIntegration(TransactionCase):
             }
         )
 
-        souscription.creer_factures()
+        souscription._facturer(date(2099, 1, 1))
 
         # Vérifier produit solidaire utilisé
         facture = periode.facture_id
@@ -208,7 +208,8 @@ class TestIntegration(TransactionCase):
 
         # Facturation groupée
         souscriptions_recordset = self.env['souscription.souscription'].browse([s.id for s in souscriptions])
-        souscriptions_recordset.creer_factures()
+        for souscription in souscriptions_recordset:
+            souscription._facturer(date(2099, 1, 1))
 
         # Vérifier que toutes les factures sont créées
         for sous in souscriptions:
@@ -242,7 +243,7 @@ class TestIntegration(TransactionCase):
                 'turpe_variable': 4.2,
             }
         )
-        facture_base = periode_base._creer_facture()
+        facture_base = periode_base._facturer()
 
         # Migration vers HP/HC.
         souscription.write({'type_tarif': 'hphc'})
@@ -257,7 +258,7 @@ class TestIntegration(TransactionCase):
                 'energie_hch_kwh': 120.0,
             }
         )
-        facture_hphc = periode_hphc._creer_facture()
+        facture_hphc = periode_hphc._facturer()
 
         self.assertEqual(souscription.type_tarif, 'hphc')
 
@@ -287,7 +288,7 @@ class TestIntegration(TransactionCase):
             }
         )
 
-        self.env['souscription.periode'].create(
+        periode = self.env['souscription.periode'].create(
             {
                 'souscription_id': souscription.id,
                 'date_debut': date(2024, 5, 1),
@@ -296,10 +297,7 @@ class TestIntegration(TransactionCase):
             }
         )
 
-        # Doit lever une erreur. creer_factures journalise l'échec en ERROR
-        # avant de relancer : on attend cet échec, donc on coupe ce logger
-        # pour ne pas polluer la sortie.
-        from odoo.tools import mute_logger
-
-        with self.assertRaises(UserError), mute_logger('odoo.addons.souscriptions_odoo.models.core.souscription'):
-            souscription.creer_factures()
+        with mute_logger('odoo.addons.souscriptions_odoo.models.core.souscription'):
+            souscription._facturer(date(2024, 5, 1))
+        self.assertFalse(periode.facture_id)
+        self.assertIn('Aucune grille de prix', periode.echec_facturation)

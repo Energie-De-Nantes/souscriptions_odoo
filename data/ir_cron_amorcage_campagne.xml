@@ -8,7 +8,7 @@
              suivent, pas à l'heure ronde. Une seule campagne, une seule
              passe séquentielle par appel (« la passe ne boucle pas ») : pas
              de re-déclenchement automatique au-delà du filet de sécurité
-             quotidien — même idiome que les deux crons de vidange (ADR
+             quotidien — même idiome que le travail de fond (ADR
              0035) : `interval_type`/`interval_number` ne servent que de
              filet, la vraie cadence vient du `_trigger()` à la création. -->
         <record id="ir_cron_amorcage_campagne" model="ir.cron">

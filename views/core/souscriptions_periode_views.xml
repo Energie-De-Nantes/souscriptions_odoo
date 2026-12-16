@@ -37,9 +37,6 @@
                 <field name="turpe_fixe" optional="hide"/>
                 <field name="turpe_variable" optional="hide"/>
                 <field name="facture_id"/>
-                <field name="facture_state" widget="badge"
-                       decoration-success="facture_state == 'posted'"
-                       decoration-warning="facture_state == 'draft'"/>
                 <!-- Période d'ouverture (#107) : facturée côté legacy, pas
                      d'account.move — la référence prod est le marqueur
                      d'identification, mise en évidence par la couleur de ligne. -->
@@ -212,7 +209,6 @@
 
                     <group string="Documents">
                         <field name="facture_id"/>
-                        <field name="facture_state"/>
                         <!-- Période d'ouverture (#107, ADR 0023) : backfill lié
                              à une facture PROD (Odoo 17), hors du système —
                              pas d'account.move ; ce champ est le marqueur
@@ -224,8 +220,7 @@
                              Régularisation (#236). -->
                         <field name="legacy_regularisee"/>
                     </group>
-                    <!-- Tous les documents liés (factures, avoirs…), brouillons
-                         compris : une facture remise en brouillon reste visible ici. -->
+                    <!-- Tous les documents liés : la facture, ses avoirs… -->
                     <field name="move_ids" readonly="1">
                         <list>
                             <field name="name"/>

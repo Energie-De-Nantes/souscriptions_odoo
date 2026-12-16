@@ -10,11 +10,8 @@ amorcé :
 - empreinte **nouvelle** + verdict `réelle`/`estimée` -> écrase l'atterrissage
   réseau v3 **en bloc** (`souscription.periode._rafraichir_depuis_meta`) —
   jamais d'énergie fraîche sur TURPE périmé — et, **seulement si la Période
-  n'est pas ÉMISE** (condition dérivée, amendée #267 : une Facture qui la
-  référence est postée — plus « facturée » au sens brouillon compris),
-  remplace aussi les relevés en bloc (le re-pull promis par ADR 0015) et
-  recompose le brouillon lié s'il en existe un (régénération au fil de
-  l'eau, #267) ;
+  n'est pas facturée**, remplace aussi les relevés en bloc (le re-pull promis
+  par ADR 0015) ;
 - `incalculable` ou mois absent du flux -> la valeur stockée est conservée,
   signalée au rapport (« je ne sais pas » n'écrase pas « je savais »).
 

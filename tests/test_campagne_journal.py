@@ -4,9 +4,9 @@ chatter de l'enregistrement fautif ; le récapitulatif de passe (comptes,
 lignes d'erreur liées, durées) va au journal de la Campagne (chatter) — le
 toast/bus reste le retour immédiat, jamais la trace. »
 
-Cinq seams couverts, chacun exercé au moins une fois : les trois pulls (avec
-liens HTML sur les erreurs), régulariser les clôtures (comptes seuls), les
-deux vidanges (réussites/échecs) et l'amorçage à la création (#343). Le
+Seams couverts : les trois pulls (avec liens HTML sur les erreurs) et
+l'amorçage à la création (#343) ; la facturation et les clôtures le sont dans
+test_campagne_facturer.py et test_cloture_campagne.py. Le
 toast/bus reste inchangé partout — non ré-exercé exhaustivement ici (déjà
 couvert par test_campagne_etapes_actions.py / test_campagne_amorcage.py),
 seulement repris ponctuellement pour prouver la non-régression.
@@ -213,109 +213,6 @@ class TestCampagneJournalSyncF15(SouscriptionsTestCase):
         message = next((m for m in messages if 'data-oe-model' in m), None)
         self.assertIsNotNone(message)
         self.assertIn(f'data-oe-id="{self.souscription_base.id}"', message)
-
-
-@tagged('souscriptions', 'souscriptions_cloture_campagne', 'post_install', '-at_install')
-class TestCampagneJournalRegulariserClotures(SouscriptionsTestCase):
-    """Pas de lien HTML ici (#366) : le drill-down (file `en_attente_cloture`,
-    auto-cicatrisante) suffit déjà — seuls les comptes du toast sont repris."""
-
-    def test_regulariser_poste_les_comptes_au_journal_sans_lien(self):
-        campagne = self.env['souscription.campagne.facturation'].create({'mois': date(2024, 3, 1)})
-        with patcher_client_fabrique(client_flux_factice('meta_periodes', [])):
-            action = campagne.action_regulariser_clotures()
-
-        messages = campagne.message_ids.mapped('body')
-        message = next((m for m in messages if 'Émises' in m), None)
-        self.assertIsNotNone(message, 'récap au journal (aucune clôture en attente ici : comptes à 0)')
-        self.assertNotIn('data-oe-model', message, 'pas de lien — les erreurs restent des libellés simples ici')
-        self.assertIn('Émises : 0', action['params']['message'])
-
-
-@tagged('souscriptions', 'souscriptions_campagne', 'post_install', '-at_install')
-class TestCampagneJournalVidangeCreerFactures(SouscriptionsTestCase):
-    MOIS = date(2024, 3, 1)
-    FIN_MOIS = date(2024, 3, 31)
-
-    def setUp(self):
-        super().setUp()
-        self.souscription_base.with_context(rsc_automatisme=True).write(
-            {'ref_situation_contractuelle': 'RSC-JOURNAL-CREER'}
-        )
-        self.campagne = self.env['souscription.campagne.facturation'].create({'mois': self.MOIS})
-        self.cron = self.env.ref('souscriptions_odoo.ir_cron_vidange_creer_factures')
-
-    def _valider(self, code):
-        self.campagne.etape_ids.filtered(lambda e: e.code == code).write({'valide': True})
-
-    def _etape(self, code='creer_factures'):
-        return self.campagne.etape_ids.filtered(lambda e: e.code == code)
-
-    def _vider(self, max_passes=5):
-        etape = self._etape()
-        with self.enter_registry_test_mode():
-            for _ in range(max_passes):
-                self.cron.method_direct_trigger()
-                etape.invalidate_recordset()
-                if not etape.demande:
-                    break
-
-    def test_fin_de_vidange_poste_reussites_echecs_au_journal_bus_inchange(self):
-        self.create_test_periode(self.souscription_base, date_debut=self.MOIS, date_fin=self.FIN_MOIS)
-        self._valider('verif_periodes')
-        self._valider('verif_refacturations')
-        self.campagne.etape_ids.invalidate_recordset()
-
-        with patch.object(type(self.env['bus.bus']), '_sendone') as mock_sendone:
-            self.campagne.action_creer_factures()
-            self._vider()
-
-        messages = self.campagne.message_ids.mapped('body')
-        self.assertTrue(any('Créées : 1' in m for m in messages), 'récap de vidange au journal')
-        self.assertTrue(any('Échecs : 0' in m for m in messages))
-        # AC #366 : la notification bus reste inchangée (même contenu qu'avant).
-        mock_sendone.assert_called_once()
-        _partner, _notif_type, payload = mock_sendone.call_args[0]
-        self.assertIn('Créées : 1', payload['message'])
-
-
-@tagged('souscriptions', 'souscriptions_campagne', 'post_install', '-at_install')
-class TestCampagneJournalVidangeEmettreFactures(SouscriptionsTestCase):
-    MOIS = date(2024, 3, 1)
-    FIN_MOIS = date(2024, 3, 31)
-
-    def setUp(self):
-        super().setUp()
-        self.souscription_base.with_context(rsc_automatisme=True).write(
-            {'ref_situation_contractuelle': 'RSC-JOURNAL-EMETTRE'}
-        )
-        self.campagne = self.env['souscription.campagne.facturation'].create({'mois': self.MOIS})
-        self.campagne.etape_ids.filtered(lambda e: e.code == 'gestes_commerciaux').write({'valide': True})
-        self.cron = self.env.ref('souscriptions_odoo.ir_cron_vidange_emettre_factures')
-
-    def _etape(self):
-        return self.campagne.etape_ids.filtered(lambda e: e.code == 'emettre_factures')
-
-    def _vider(self, max_passes=5):
-        etape = self._etape()
-        with self.enter_registry_test_mode():
-            for _ in range(max_passes):
-                self.cron.method_direct_trigger()
-                etape.invalidate_recordset()
-                if not etape.demande:
-                    break
-
-    def test_fin_de_vidange_poste_reussites_echecs_au_journal(self):
-        periode = self.create_test_periode(self.souscription_base, date_debut=self.MOIS, date_fin=self.FIN_MOIS)
-        periode._creer_facture()
-        self.campagne.etape_ids.invalidate_recordset()
-
-        self.campagne.action_emettre_factures()
-        self._vider()
-
-        messages = self.campagne.message_ids.mapped('body')
-        self.assertTrue(any('Émises : 1' in m for m in messages), 'récap de vidange au journal')
-        self.assertTrue(any('Échecs : 0' in m for m in messages))
 
 
 @tagged('souscriptions', 'souscriptions_campagne', 'post_install', '-at_install')

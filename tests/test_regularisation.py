@@ -8,7 +8,7 @@ compteur communicant). Toujours en brouillon dans cette tranche : ni
 génération de facture (tranche 5, #237) ni tampon (tranche 6, #238).
 
 « Facturée », dans ces tests, est simulée par `facture_legacy_ref` (même
-convention que `creer_factures` : `facture_id OU facture_legacy_ref`) — plus
+convention que le verrou de la Période : `facture_id OU facture_legacy_ref`) — plus
 simple qu'une vraie facture, et sémantiquement identique pour le calcul des
 candidats.
 """
@@ -66,7 +66,7 @@ class TestRegularisationCandidats(SouscriptionsTestCase):
 
     def _periode_facturee(self, souscription, mois_index, **overrides):
         """Une Période mensuelle 2024, déjà « facturée » côté legacy
-        (`facture_legacy_ref` — même convention que `creer_factures`),
+        (`facture_legacy_ref` — même convention que le verrou de la Période),
         candidate par défaut (réelle, communicante, non soldée)."""
         debut = date(2024, mois_index, 1)
         fin = date(2024, mois_index + 1, 1) if mois_index < 12 else date(2025, 1, 1)
@@ -437,42 +437,10 @@ class TestRegularisationEtatEtVerrou(SouscriptionsTestCase):
         )
         return regularisation
 
-    def test_recalcul_autorise_tant_que_la_facture_liee_est_en_brouillon(self):
-        """#267 : le recalcul reste autorisé pendant la fenêtre brouillon
-        d'une Facture liée — avant #267, toute Facture (brouillon compris)
-        bloquait le recalcul dès qu'elle existait."""
-        regularisation = self._regularisation_avec_ligne()
-        regularisation._creer_facture()
-        self.assertEqual(regularisation.facture_id.state, 'draft')
-
-        regularisation._recalculer()  # ne lève rien
-
     def test_recalcul_refuse_une_fois_la_facture_emise(self):
-        """La Facture ÉMISE (postée), pas seulement existante, verrouille le
-        recalcul (#267, condition dérivée)."""
+        """Facturée, la Régularisation ne se recalcule plus."""
         regularisation = self._regularisation_avec_ligne()
-        regularisation._creer_facture()
-        regularisation.facture_id.action_post()
+        regularisation._facturer()
 
         with self.assertRaises(UserError):
             regularisation._recalculer()
-
-    def test_action_recalculer_recompose_le_brouillon_lie(self):
-        """#267, point d'entrée (d) : `action_recalculer` recompose le
-        brouillon de Facture lié juste après avoir reconstruit les lignes —
-        le facturiste voit tout de suite l'effet du recalcul sur le
-        document, sans devoir le rouvrir. `souscription_base` ne porte aucune
-        Période facturée : un recalcul réel n'y trouve aucun candidat, donc
-        vide `ligne_ids` — la preuve que le brouillon suit est que sa ligne
-        produit disparaît avec, dans le même geste."""
-        regularisation = self._regularisation_avec_ligne()
-        facture = regularisation._creer_facture()
-        self.assertTrue(facture.invoice_line_ids.filtered(lambda l: l.product_id))
-
-        regularisation.action_recalculer()
-
-        self.assertFalse(regularisation.ligne_ids, 'aucun candidat réel : le recalcul vide les lignes')
-        self.assertFalse(
-            facture.invoice_line_ids.filtered(lambda l: l.product_id),
-            'le brouillon a été recomposé en phase avec le recalcul',
-        )

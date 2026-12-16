@@ -114,15 +114,15 @@ class TestPeriodeOuverture(SouscriptionsTestCase):
         with self.assertRaises(UserError):
             periode.write({'provision_base_kwh': 999.0})
 
-    def test_creer_factures_ne_refacture_pas_une_periode_d_ouverture(self):
-        """creer_factures() ne doit jamais émettre un second account.move sur
+    def test_facturer_ne_refacture_pas_une_periode_d_ouverture(self):
+        """Facturer ne doit jamais émettre un second account.move sur
         une Période déjà facturée côté legacy (double facturation évitée) : le
         filtre anti-doublon (#23) tient compte de facture_legacy_ref, pas
         seulement de facture_id."""
         sous = self.souscription_base
         self._periode_ouverture(sous, provision_base_kwh=280.0, date_debut=date(2023, 6, 1), date_fin=date(2023, 7, 1))
 
-        sous.creer_factures()
+        self.facturer(sous)
 
         self.assertFalse(sous.facture_ids, "Aucune facture ne doit être créée pour une Période d'ouverture")
 

@@ -4,6 +4,10 @@ from odoo.exceptions import UserError
 # Raisons qui sortent une Période du cas nominal (#405, PRD #403), dans l'ordre
 # d'affichage : code -> (libellé, quoi faire). Recalculées, jamais saisies.
 RAISONS = {
+    'echec': (
+        'Échec de la facturation',
+        'Corriger la cause, puis relancer « Facturer » depuis la campagne.',
+    ),
     'manuel': (
         'Contrat facturé à la main',
         'Motif porté par le contrat.',
@@ -56,6 +60,10 @@ class SouscriptionPeriodePile(models.Model):
         help='Ce que la période facturerait maintenant, hors prestations Enedis.',
     )
 
+    # Le message de l'erreur qui a empêché la facture (#407). Effacé à chaque
+    # relance humaine : un essai par clic, jamais de boucle.
+    echec_facturation = fields.Char(string='Échec de la facturation', readonly=True, copy=False)
+
     raisons = fields.Char(string='Raisons (codes)', compute='_compute_raisons', store=True)
     raison = fields.Selection(
         [(code, libelle) for code, (libelle, _consigne) in RAISONS.items()],
@@ -75,7 +83,7 @@ class SouscriptionPeriodePile(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
-        energies = [champ for champ in self._CHAMPS_MESURE_COMPOSES if champ.startswith('energie_')]
+        energies = [champ for champ in self._fields if champ.startswith('energie_')]
         for vals in vals_list:
             if 'lignes_a_la_main' not in vals:
                 souscription = self.env['souscription.souscription'].browse(vals['souscription_id'])
@@ -98,6 +106,7 @@ class SouscriptionPeriodePile(models.Model):
         souscription = self.souscription_id
         au_reel = self._a_tamponner()
         actives = {
+            'echec': self.echec_facturation,
             'manuel': souscription.motif_facturation_manuelle,
             'lignes': self.lignes_a_la_main,
             'absente': self.qualite == 'absente',
@@ -110,6 +119,7 @@ class SouscriptionPeriodePile(models.Model):
         return [code for code in RAISONS if actives[code]]
 
     @api.depends(
+        'echec_facturation',
         'lignes_a_la_main',
         'qualite',
         'pdl_enedis',
@@ -120,8 +130,7 @@ class SouscriptionPeriodePile(models.Model):
         'provision_hp_kwh',
         'provision_hc_kwh',
         'facture_legacy_ref',
-        'move_ids.state',
-        'move_ids.move_type',
+        'facture_id',
         'raisons_verifiees',
         'souscription_id.pdl',
         'souscription_id.date_fin',
@@ -137,11 +146,12 @@ class SouscriptionPeriodePile(models.Model):
             periode.a_la_main = bool(restantes)
             periode.a_la_main_depuis = (periode.a_la_main_depuis or fields.Datetime.now()) if restantes else False
 
-    @api.depends('raisons', 'souscription_id.motif_facturation_manuelle')
+    @api.depends('raisons', 'echec_facturation', 'souscription_id.motif_facturation_manuelle')
     def _compute_consigne(self):
         for periode in self:
             consignes = {code: ' : '.join(raison) for code, raison in RAISONS.items()}
             consignes['manuel'] = f'Contrat facturé à la main : {periode.souscription_id.motif_facturation_manuelle}'
+            consignes['echec'] = f'{periode.echec_facturation}\n{RAISONS["echec"][1]}'
             lignes = [consignes[code] for code in (periode.raisons or '').split(',') if code]
             periode.consigne = '\n'.join(lignes)
 
@@ -181,9 +191,12 @@ class SouscriptionPeriodePile(models.Model):
             raisons = set(periode.raisons.split(','))
             if raisons & SANS_CONSO:
                 raisons |= SANS_CONSO
+            # Un échec s'efface, il ne se signe pas d'avance : le suivant doit revenir ici.
+            raisons.discard('echec')
             libelles = ', '.join(RAISONS[code][0] for code in periode.raisons.split(','))
             periode.write(
                 {
+                    'echec_facturation': False,
                     'raisons_verifiees': ','.join(sorted(raisons)),
                     'verifie_par_id': self.env.user.id,
                     'verifie_le': fields.Datetime.now(),
@@ -199,7 +212,17 @@ class SouscriptionPeriodePile(models.Model):
             )
 
     def _verifier_facturable(self):
-        """Garde unique : aucun chemin ne facture une Période de la pile."""
+        """Garde unique : aucun chemin ne facture une Période de la pile, ni deux
+        fois la même."""
+        for periode in self:
+            if periode._est_facturee_emise():
+                raise UserError(
+                    _(
+                        '%(contrat)s, %(mois)s : déjà facturée.',
+                        contrat=periode.souscription_id.name,
+                        mois=periode.mois_annee,
+                    )
+                )
         for periode in self.filtered('a_la_main'):
             raise UserError(
                 _(
@@ -226,7 +249,7 @@ class SouscriptionPeriodePile(models.Model):
         'provision_base_kwh',
         'provision_hp_kwh',
         'provision_hc_kwh',
-        'facture_state',
+        'facture_id',
     )
     def _compute_montant_prevu(self):
         for periode in self:
@@ -240,7 +263,3 @@ class SouscriptionPeriodePile(models.Model):
             periode.montant_prevu = sum(
                 vals['quantity'] * vals['price_unit'] for _cmd, _id, vals in lignes if vals.get('product_id')
             )
-
-    def _creer_facture(self):
-        self._verifier_facturable()
-        return super()._creer_facture()

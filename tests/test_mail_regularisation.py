@@ -97,7 +97,7 @@ class TestRenduCorpsRegularisation(SouscriptionsTestCase):
 
     def test_regularisation_facture_parle_de_regularisation(self):
         regularisation = self._regularisation(self.souscription_base, 50.0)
-        facture = regularisation._creer_facture()
+        facture = regularisation._facturer()
         self.assertEqual(facture.move_type, 'out_invoice')
 
         body = self._rendre(facture)
@@ -107,7 +107,7 @@ class TestRenduCorpsRegularisation(SouscriptionsTestCase):
 
     def test_regularisation_avoir_parle_davoir_et_ninvite_jamais_a_payer(self):
         regularisation = self._regularisation(self.souscription_base, -50.0)
-        avoir = regularisation._creer_facture()
+        avoir = regularisation._facturer()
         self.assertEqual(avoir.move_type, 'out_refund')
 
         body = self._rendre(avoir)
@@ -122,7 +122,7 @@ class TestRenduCorpsRegularisation(SouscriptionsTestCase):
         ADR 0030 décision 4) pilote le branchement, aucun booléen dédié."""
         souscription, periode = self._souscription_cloturee('CLOTURE_FACTURE')
         regularisation = self._regularisation(souscription, 50.0, periode=periode)
-        facture = regularisation._creer_facture()
+        facture = regularisation._facturer()
         self.assertTrue(facture.is_regularisation_cloture)
 
         body = self._rendre(facture)
@@ -135,7 +135,7 @@ class TestRenduCorpsRegularisation(SouscriptionsTestCase):
         vie, ou clôture non couverte par CE recalcul) ne bascule jamais sur
         la branche clôture."""
         regularisation = self._regularisation(self.souscription_base, 50.0)
-        facture = regularisation._creer_facture()
+        facture = regularisation._facturer()
         self.assertFalse(facture.is_regularisation_cloture)
 
         body = self._rendre(facture)
@@ -147,7 +147,7 @@ class TestRenduCorpsRegularisation(SouscriptionsTestCase):
     def test_prelevement_facture(self):
         self.souscription_base.mode_paiement = 'prelevement'
         regularisation = self._regularisation(self.souscription_base, 50.0)
-        facture = regularisation._creer_facture()
+        facture = regularisation._facturer()
 
         body = self._rendre(facture)
 
@@ -157,7 +157,7 @@ class TestRenduCorpsRegularisation(SouscriptionsTestCase):
     def test_prelevement_avoir(self):
         self.souscription_base.mode_paiement = 'prelevement'
         regularisation = self._regularisation(self.souscription_base, -50.0)
-        avoir = regularisation._creer_facture()
+        avoir = regularisation._facturer()
 
         body = self._rendre(avoir)
 
@@ -168,7 +168,7 @@ class TestRenduCorpsRegularisation(SouscriptionsTestCase):
     def test_monnaie_locale_facture_qr_code_aucune_mention_de_prelevement(self):
         self.souscription_base.mode_paiement = 'monnaie_locale'
         regularisation = self._regularisation(self.souscription_base, 50.0)
-        facture = regularisation._creer_facture()
+        facture = regularisation._facturer()
 
         body = self._rendre(facture)
 
@@ -183,7 +183,7 @@ class TestRenduCorpsRegularisation(SouscriptionsTestCase):
         self.souscription_base.mode_paiement = 'monnaie_locale'
         self._config_mail().qr_code_moneko = BinaryBytes(_PNG_1X1)
         regularisation = self._regularisation(self.souscription_base, -50.0)
-        avoir = regularisation._creer_facture()
+        avoir = regularisation._facturer()
 
         body = self._rendre(avoir)
 
@@ -203,7 +203,7 @@ class TestRenduCorpsRegularisation(SouscriptionsTestCase):
             self.souscription_base, date_debut=date(2024, 5, 1), date_fin=date(2024, 5, 31)
         )
         regularisation = self._regularisation(self.souscription_base, 50.0)
-        facture_regul = regularisation._creer_facture()
+        facture_regul = regularisation._facturer()
 
         body_mensuelle = self._rendre(facture_mensuelle)
         body_regul = self._rendre(facture_regul)
@@ -217,7 +217,7 @@ class TestRenduCorpsRegularisation(SouscriptionsTestCase):
     def test_texte_permanent_difficultes_vide_naffiche_aucun_bloc(self):
         self.assertFalse(self._config_mail().texte_regul_difficultes)
         regularisation = self._regularisation(self.souscription_base, 50.0)
-        facture = regularisation._creer_facture()
+        facture = regularisation._facturer()
 
         body = self._rendre(facture)
 
@@ -226,7 +226,7 @@ class TestRenduCorpsRegularisation(SouscriptionsTestCase):
     def test_texte_permanent_difficultes_configure_apparait_sur_facture_regul(self):
         self._config_mail().texte_regul_difficultes = '<p>Contacte-nous si besoin, on peut étaler.</p>'
         regularisation = self._regularisation(self.souscription_base, 50.0)
-        facture = regularisation._creer_facture()
+        facture = regularisation._facturer()
 
         body = self._rendre(facture)
 
@@ -235,7 +235,7 @@ class TestRenduCorpsRegularisation(SouscriptionsTestCase):
     def test_texte_permanent_appel_don_configure_apparait_sur_avoir(self):
         self._config_mail().texte_regul_appel_don = '<p>Envie de nous soutenir ? Fais un don.</p>'
         regularisation = self._regularisation(self.souscription_base, -50.0)
-        avoir = regularisation._creer_facture()
+        avoir = regularisation._facturer()
 
         body = self._rendre(avoir)
 
@@ -246,7 +246,7 @@ class TestRenduCorpsRegularisation(SouscriptionsTestCase):
         régularisation ne doit jamais l'afficher, même s'il est configuré."""
         self._config_mail().texte_regul_appel_don = '<p>Marqueur unique DON-JAMAIS-ICI.</p>'
         regularisation = self._regularisation(self.souscription_base, 50.0)
-        facture = regularisation._creer_facture()
+        facture = regularisation._facturer()
 
         body = self._rendre(facture)
 
@@ -256,7 +256,7 @@ class TestRenduCorpsRegularisation(SouscriptionsTestCase):
         self._config_mail().texte_regul_cloture = '<p>Merci pour ces années ensemble.</p>'
         souscription, periode = self._souscription_cloturee('CLOTURE_TEXTE')
         regularisation = self._regularisation(souscription, 50.0, periode=periode)
-        facture = regularisation._creer_facture()
+        facture = regularisation._facturer()
 
         body = self._rendre(facture)
 

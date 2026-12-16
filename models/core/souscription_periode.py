@@ -66,10 +66,9 @@ class SouscriptionPeriode(models.Model):
     #  - Contrat lissé : provision contractuelle (peuplée à la création depuis la
     #    souscription) ; l'écart avec le mesuré (energie_*_kwh) est suivi par
     #    ecart_*_kwh et soldé en régularisation (ADR 0005).
-    #  - Contrat non lissé : tamponnée `provision := energie` à la création de
-    #    la facture (_tamponner_provision, appelée par _creer_facture) — la
-    #    meilleure mesure/estimation du moment, gelée dès lors comme le reste
-    #    du snapshot facturé.
+    #  - Contrat non lissé : tamponnée `provision := energie` juste avant la
+    #    facture (_tamponner_provision, appelée par _facturer) — la meilleure
+    #    mesure/estimation du moment, gelée avec le reste du facturé.
     provision_hp_kwh = fields.Float(string='Provision HP (kWh)')
     provision_hc_kwh = fields.Float(string='Provision HC (kWh)')
     provision_base_kwh = fields.Float(string='Provision BASE (kWh)')
@@ -88,7 +87,7 @@ class SouscriptionPeriode(models.Model):
     # contrat repris tels quels (single-source, ADR 0019), sauf collision. Les
     # verdicts jumeaux qualite/statut_communication remplacent le drapeau
     # data_complete d'ADR 0011 ; une période incalculable est créée quand même
-    # (le brouillon facturable reste la règle, CONTEXT.md).
+    # et rejoint la pile « À la main ».
     qualite = fields.Selection(
         [('réelle', 'Réelle'), ('estimée', 'Estimée'), ('incalculable', 'Incalculable')],
         string='Qualité',
@@ -197,12 +196,6 @@ class SouscriptionPeriode(models.Model):
         store=True,
         help='Facture (out_invoice) rattachée à cette période, dérivée du lien account.move.periode_id.',
     )
-    # État de la facture exposé sur la période. `facture_id` inclut déjà les
-    # brouillons (le compute ne filtre pas sur l'état) ; ce champ rend l'état
-    # visible côté gestion pour distinguer brouillon / postée — notamment quand
-    # une facture est remise en brouillon par le·la facturiste.
-    facture_state = fields.Selection(related='facture_id.state', string='État facture', readonly=True)
-
     # Période d'ouverture (#107, ADR 0023 décision 3) : Période légitime
     # backfillée par la migration pour un mois non régularisé d'un contrat
     # lissé, portant du facturé (provision, jours — champs existants) mais
@@ -249,7 +242,7 @@ class SouscriptionPeriode(models.Model):
     # mensuelle sans écart à ce tour-ci reçoit quand même la trace, tampon
     # +=0). « La trace pointe la dernière » : un mesuré raffiné après solde
     # fait renaître l'écart pour une régul suivante, qui écrase ce lien.
-    # Jamais posée avant l'émission (brouillon régul, facture non postée).
+    # Jamais posée avant l'émission.
     regularisation_id = fields.Many2one(
         'souscription.regularisation',
         string='Régularisation (dernier solde)',
@@ -260,8 +253,10 @@ class SouscriptionPeriode(models.Model):
     @api.depends('move_ids.move_type')
     def _compute_facture_id(self):
         for periode in self:
+            # La première créée : une copie (avoir + facture corrigée, geste natif)
+            # garde le lien sans prendre la place de la facture de la période.
             factures = periode.move_ids.filtered(lambda m: m.move_type == 'out_invoice')
-            periode.facture_id = factures[:1]
+            periode.facture_id = factures.sorted('id')[:1]
 
     # Unicité `(souscription, mois)` (ADR 0020 §2, amendé par ADR 0030 décision
     # 3 / #239) : support de la clé d'idempotence `(RSC, mois)` du pull
@@ -311,12 +306,10 @@ class SouscriptionPeriode(models.Model):
 
         return super().create(vals_list)
 
-    # Champs **facturés**, gelés : dès qu'une Facture qui référence la période
-    # est **émise** (postée), les réécrire désaccorderait la facture de la
-    # période. Le verrou (#14, amendé #267 — ADR 0006/0007 amendés, ADR 0032)
-    # les protège ; les champs techniques/calculés (facture_id, facture_state,
-    # mois_annee, jours…) restent recalculables par l'ORM (passe par _write, pas
-    # par ce write public).
+    # Champs **facturés**, gelés dès que la Facture existe : les réécrire
+    # désaccorderait la facture de la période (#14, ADR 0006/0007/0032). Les champs
+    # calculés (facture_id, mois_annee…) restent recalculables par l'ORM, qui ne
+    # passe pas par ce write public.
     #
     # Le **mesuré** — l'atterrissage réseau v3 (énergies par cadran, verdicts,
     # TURPE fixe/variable, CTA, taux d'accise, puissance moyenne, empreinte) —
@@ -356,96 +349,29 @@ class SouscriptionPeriode(models.Model):
         }
     )
 
-    # Champs du MESURÉ que la composition des lignes lit (suivi de review
-    # #271) : exclus du verrou (mesuré vivant, ADR 0030) mais leur écriture
-    # recompose un brouillon lié — un non-lissé non tamponné facture le mesuré
-    # en direct (`_quantite_facturee`), les notes TURPE lisent `turpe_*`, la
-    # ligne d'abonnement lit `puissance_moyenne_kva` (#78), et les 4 cadrans
-    # saisonniers recalculent HP/HC (compute stocké).
-    _CHAMPS_MESURE_COMPOSES = frozenset(
-        {
-            'energie_base_kwh',
-            'energie_hp_kwh',
-            'energie_hc_kwh',
-            'energie_hph_kwh',
-            'energie_hpb_kwh',
-            'energie_hch_kwh',
-            'energie_hcb_kwh',
-            'turpe_fixe',
-            'turpe_variable',
-            'puissance_moyenne_kva',
-        }
-    )
-
     def _est_facturee_emise(self):
-        """Condition **dérivée** du gel (#267 — brouillon gouverné, ADR 0006/
-        0007 amendés, ADR 0032) : cette Période est-elle verrouillée ?
-
-        Oui si une Facture qui la référence est **postée** (`facture_id.state
-        == 'posted'`), ou si elle porte une référence de facture legacy
-        (`facture_legacy_ref`, #107) — une Période d'ouverture backfillée est
-        TOUJOURS considérée émise : la facture prod qu'elle projette est hors
-        de ce système, jamais en brouillon ici.
-
-        Non si aucune Facture ne la référence, OU si la Facture qui la
-        référence est encore en **brouillon** : la fenêtre brouillon reste
-        vivante — c'est l'**émission**, pas l'existence de la facture, qui
-        fige (avant #267 : `facture_id or facture_legacy_ref` seul, sans
-        regarder l'état)."""
+        """Le verrou : cette Période a-t-elle sa Facture ? Une facture d'énergie
+        naît émise (#407), son existence suffit. Une référence legacy (#107)
+        compte autant : la facture prod qu'elle désigne est hors de ce système."""
         self.ensure_one()
-        return bool(self.facture_legacy_ref or self.facture_id.state == 'posted')
+        return bool(self.facture_legacy_ref or self.facture_id)
 
     def write(self, vals):
-        """Verrou de facturation (#14, amendé #267) : la période est le
-        brouillon de travail éditable *avant* et *pendant* la fenêtre
-        brouillon de sa Facture ; dès qu'une Facture qui la référence est
-        **émise** (postée) — ou qu'elle porte une facture legacy (#107) —,
-        ses champs facturables sont figés et toute réécriture est rejetée
-        (UserError, y compris via RPC). Pour corriger après émission : un
-        avoir ou une régularisation (plus de « supprimer la facture », qui ne
-        fige plus rien tant qu'elle est en brouillon — cf. `_est_facturee_emise`).
+        """Verrou de facturation (#14) : la période est l'espace de travail tant
+        qu'elle n'est pas facturée ; ensuite toute réécriture du facturé est
+        rejetée, y compris par RPC. On corrige par un avoir ou une régularisation.
 
-        Exemption ciblée : le contexte `regularisation_tampon` (posé
-        uniquement par `souscription.regularisation._solder_provisions()`,
-        ADR 0030 décision 4) contourne ce verrou pour `provision_*_kwh` — seul
-        canal qui réécrit la provision d'une Période déjà émise, à l'émission
-        d'une facture de régularisation qui la porte. Aucun autre appelant ne
-        pose ce contexte ; le pull et l'édition manuelle restent bloqués une
-        fois émise.
-
-        Régénération au fil de l'eau (#267, point d'entrée (b)) : une édition
-        RÉUSSIE d'un champ facturable — la Période est donc dans sa fenêtre
-        brouillon, avec ou sans brouillon de Facture lié — recompose les
-        lignes générées de ce brouillon, pour que le·la facturiste voie tout
-        de suite l'effet de sa correction. Le MESURÉ composé
-        (`_CHAMPS_MESURE_COMPOSES`) déclenche la même recomposition sans être
-        verrouillé (suivi de review #271) : un non-lissé non tamponné facture
-        le mesuré en direct (`_quantite_facturee`) et les notes TURPE lisent
-        `turpe_*` — la saisie manuelle d'estimations doit se refléter en live,
-        pas seulement au prochain pull ou à l'émission. Contexte
-        `souscription_tampon_emission` (posé uniquement par
-        `_tamponner_provision`) : la re-génération de `account.move._post()`
-        suit immédiatement le tampon dans le même événement d'émission,
-        inutile de la déclencher deux fois.
-
-        Point d'entrée (b), et consommateur des deux clés de contexte
-        ci-dessus : carte complète dans la bannière « Régénération au fil de
-        l'eau » de `account_move.py`."""
-        champs_geles = self._LOCKED_FIELDS.intersection(vals)
-        if champs_geles and not self.env.context.get('regularisation_tampon'):
+        Seule exception, le contexte `regularisation_tampon`, posé uniquement par
+        `souscription.regularisation._solder_provisions()` (ADR 0030 décision 4) :
+        la facture de régularisation émise porte la provision qu'il réécrit."""
+        if self._LOCKED_FIELDS.intersection(vals) and not self.env.context.get('regularisation_tampon'):
             for periode in self:
                 if periode._est_facturee_emise():
                     raise UserError(
                         f'Période {periode.mois_annee} : facture émise, modification interdite. '
                         'Corrigez par un avoir ou par une régularisation.'
                     )
-        resultat = super().write(vals)
-        champs_recomposes = champs_geles or self._CHAMPS_MESURE_COMPOSES.intersection(vals)
-        if champs_recomposes and not self.env.context.get('souscription_tampon_emission'):
-            for periode in self:
-                if periode.facture_id.state == 'draft':
-                    periode.facture_id._recomposer_lignes_generees()
-        return resultat
+        return super().write(vals)
 
     # Mapping cadran réseau → colonne d'index, source unique pour le justificatif
     # PDF (#55), portail (#57) et formulaire backend (#138) — ADR 0015 (amendé
@@ -606,28 +532,9 @@ class SouscriptionPeriode(models.Model):
     def _quantite_facturee(self, cadran):
         """Quantité d'énergie à facturer pour un cadran facturé ('base'/'hp'/'hc').
 
-        Énergie facturée universelle (ADR 0030 décision 2, #234) : la
-        *provision* (``provision_*_kwh``) fait foi, lissé ou non — MAIS
-        seulement une fois **tamponnée** (#267). Le tampon
-        ``provision := energie`` a migré de la création de la facture à son
-        **émission** (``_tamponner_provision``, appelée par
-        ``account.move._post()``, AVANT la re-génération) : pendant toute la
-        fenêtre brouillon, une Période qui doit recevoir ce tampon
-        (``_a_tamponner``) porte encore une provision **vide** — la lire
-        montrerait 0 kWh, alors qu'electricore connaît déjà mieux.
-
-        **Choix documenté (#267)** : tant que non tamponnée (facture pas
-        encore émise), cette méthode lit le **mesuré** (``energie_*_kwh``)
-        directement — le brouillon montre la meilleure connaissance du
-        moment, cohérent avec « rien ne gèle au brouillon » (CONTEXT.md
-        « Facture »). Une fois tamponnée (facture émise, ou contrat lissé
-        hors clôture dont la provision contractuelle est fixée dès la
-        création), la provision fait foi, gelée contre le mesuré qui continue
-        de vivre à côté (ADR 0030). L'alternative écartée — un second
-        mécanisme de calcul dédié au brouillon — aurait dupliqué la logique
-        que le tampon applique déjà ; lire le mesuré en repli est la même
-        Énergie facturée universelle, simplement pas-encore-gelée.
-        """
+        La *provision* fait foi, lissé ou non (ADR 0030 décision 2). Avant la
+        facture, une Période au réel n'a pas encore reçu la sienne : on lit le
+        mesuré, que le tampon y copiera — c'est ce que montre le montant prévu."""
         self.ensure_one()
         if self._a_tamponner() and not self._est_facturee_emise():
             mesure = {
@@ -650,12 +557,6 @@ class SouscriptionPeriode(models.Model):
         ``grille.composants()`` — l'unique règle d'assemblage (ADR 0029) — et
         ne garde que la projection : quantités du snapshot, sections, notes.
         Ne crée aucun ``account.move``.
-
-        Chaque ligne porte ``souscription_ligne_generee = True`` (#266, ADR
-        0014 amendé) : c'est cette méthode — pas un appelant — qui pose le
-        flag de provenance, pour que TOUT chemin qui compose des lignes
-        depuis une Période (création, re-génération à l'émission) le porte
-        sans avoir à y penser.
 
         Puissance de l'abonnement (#78) : le tarif est **affine**
         (``prix_base_3kva + coef_kva × (puissance − 3)``, ADR 0018), donc
@@ -751,7 +652,7 @@ class SouscriptionPeriode(models.Model):
                 (0, 0, {'display_type': 'line_note', 'name': f'Dont turpe variable: {self.turpe_variable:.2f}€'})
             )
 
-        return [(cmd, id_, dict(vals, souscription_ligne_generee=True)) for cmd, id_, vals in lines_vals]
+        return lines_vals
 
     # === Amorçage depuis le pull electricore (#77, ADR 0011/0019/0020) ===
 
@@ -771,7 +672,7 @@ class SouscriptionPeriode(models.Model):
         attributs de `PeriodeMeta` (tests : un stub/namedtuple suffit).
 
         Une période `qualite='incalculable'` est créée quand même, énergies
-        nulles (le brouillon facturable reste la règle, CONTEXT.md).
+        nulles : elle rejoint la pile « À la main ».
         """
         vals = {
             'souscription_id': souscription.id,
@@ -859,21 +760,9 @@ class SouscriptionPeriode(models.Model):
         même sur une Période émise — c'est précisément ce qui réalise « le
         mesuré vivant » d'ADR 0030.
 
-        Relevés : remplacés **en bloc** (`releve_ids`, le re-pull promis par
-        ADR 0015) **seulement si la Période n'est pas encore émise**
-        (`_est_facturee_emise`, #267) — pendant la fenêtre brouillon, le
-        re-pull rafraîchit les relevés comme le reste du mesuré ; une fois
-        émise, le relevé-justificatif reste figé (verrou propre de
-        `souscription.releve`, jamais contourné ici) et `releve_ids` est
-        absent des vals, donc intact.
-
-        Régénération au fil de l'eau (#267, point d'entrée (a)) : le `write()`
-        du mesuré déclenche lui-même la recomposition d'un brouillon lié
-        (`_CHAMPS_MESURE_COMPOSES`, suivi de review #271) — les vals
-        d'atterrissage portent toujours les énergies/TURPE, un seul mécanisme
-        suffit, plus d'appel explicite ici. Carte complète des 5 points
-        d'entrée : bannière « Régénération au fil de l'eau » dans
-        `account_move.py`."""
+        Relevés : remplacés **en bloc** (le re-pull promis par ADR 0015) tant que
+        la Période n'est pas facturée ; ensuite le relevé-justificatif est figé
+        (verrou propre de `souscription.releve`)."""
         self.ensure_one()
         vals = self._vals_atterrissage_v3(meta)
         if self.qualite == 'absente':
@@ -910,99 +799,53 @@ class SouscriptionPeriode(models.Model):
         **clôture** d'une souscription sortie (`date_fin` posé, ADR 0031
         décision 4, #248) — la dernière mensuelle d'un lissé se facture **au
         réel** comme n'importe quelle non-lissée. Factorisé hors de
-        ``_tamponner_provision`` : ``_quantite_facturee`` partage exactement
-        ce prédicat pour savoir si le brouillon doit lire le mesuré ou la
-        provision (#267)."""
+        ``_tamponner_provision`` : ``_quantite_facturee`` et la pile « À la main »
+        partagent ce prédicat."""
         self.ensure_one()
         return not self.lisse_periode or self._est_periode_cloture()
 
     def _tamponner_provision(self):
-        """Tamponne ``provision_* := energie_*`` (par cadran facturé) sur une
-        Période éligible (``_a_tamponner``), à l'**émission** de sa Facture —
-        Énergie facturée universelle (ADR 0030 décision 2, #234) : la
-        provision devient le facturé pour tout contrat, la branche
-        lissé/non-lissé de ``_quantite_facturee`` reste mais bascule sur
-        « tamponnée ou non », pas sur le lissage seul (#267). Contrat
-        **lissé** hors clôture : no-op, la provision contractuelle est déjà
-        fixée à la création. Non éligible (``_a_tamponner`` faux) : rien à
-        faire, ``_quantite_facturee`` lit déjà la provision contractuelle.
+        """Fige ``provision_* := energie_*`` sur une Période au réel
+        (``_a_tamponner``) : l'énergie facturée est la provision pour tout contrat
+        (ADR 0030 décision 2), et le mesuré continue de vivre à côté. No-op pour un
+        lissé hors clôture, dont la provision contractuelle est posée à la création.
 
-        **Déplacement (#267, tranche 3 du PRD #264)** : appelée depuis
-        ``account.move._post()``, AVANT la re-génération des lignes et AVANT
-        ``super()._post()`` — plus depuis ``_creer_facture()`` (qui ne
-        produit plus qu'un brouillon non tamponné). Pendant toute la fenêtre
-        brouillon, ``provision_*`` reste donc vide pour une Période non
-        tamponnée ; c'est ``_quantite_facturee`` qui compense en lisant le
-        mesuré en direct jusqu'à ce tampon (voir son docstring). Passe par
-        ``write()`` (pas d'écriture directe) : au moment de l'appel, la
-        Facture qui référence CETTE Période est encore en état ``draft``
-        (``super()._post()`` n'a pas encore tourné) — le verrou (#14,
-        ``_est_facturee_emise``) ne bloque donc pas cette écriture,
-        exactement comme avant #267 où le tampon précédait la création du
-        move. Contexte `souscription_tampon_emission` : la re-génération de
-        `_post()` suit immédiatement dans le même événement d'émission,
-        inutile de la déclencher une seconde fois depuis `write()`.
-
-        Garde-fou : no-op si la Période est déjà **émise**
-        (``_est_facturee_emise``) — défense en profondeur (ne devrait pas se
-        produire, une Période n'a qu'une Facture par construction, ADR 0004)
-        et cas de la Période legacy (``facture_legacy_ref``, jamais de move
-        dans ce système, donc jamais atteinte par ``account.move._post()``
-        de toute façon).
-
-        Rejoué : réouvrir la Facture en brouillon (``button_draft()``) puis
-        la ré-émettre rejoue ce tampon aux valeurs courantes de ``energie_*``
-        — la future « régularisation des réels » d'un non-lissé rééditée par
-        Enedis emprunte le même mécanisme.
-
-        Producteur de la clé de contexte `souscription_tampon_emission` :
-        carte complète dans la bannière « Régénération au fil de l'eau » de
-        `account_move.py`.
-        """
+        Appelée par ``_facturer``, avant que la facture n'existe : le verrou de
+        ``write()`` protège donc de lui-même une Période déjà facturée."""
         self.ensure_one()
-        if not self._a_tamponner():
-            return
-        if self._est_facturee_emise():
-            # Le facturé gelé (ADR 0030) : une Période déjà émise garde sa
-            # provision scellée — même condition que le verrou de write().
-            return
-        self.with_context(souscription_tampon_emission=True).write(
-            {
-                'provision_hp_kwh': self.energie_hp_kwh,
-                'provision_hc_kwh': self.energie_hc_kwh,
-                'provision_base_kwh': self.energie_base_kwh,
-            }
-        )
+        if self._a_tamponner():
+            self.write(
+                {
+                    'provision_hp_kwh': self.energie_hp_kwh,
+                    'provision_hc_kwh': self.energie_hc_kwh,
+                    'provision_base_kwh': self.energie_base_kwh,
+                }
+            )
 
     # Underscore délibéré : ferme la porte RPC externe, même idiome que
     # `sale.order._create_invoices` (décision du grill, amende la revue d'architecture).
-    def _creer_facture(self):
-        """Crée la facture (``account.move``) de cette période, en **brouillon**.
+    def _facturer(self):
+        """Facture cette Période : fige la provision, compose les lignes, crée et
+        émet la facture, demande l'envoi (#407). Tout ou rien, dans la transaction de
+        l'appelant (`souscription._facturer`).
 
-        Sélectionne la grille active à la date de DÉBUT — la grille engagée,
-        la plus récente à avoir commencé (CONTEXT.md « Grille de prix ») ; la
-        Période est demi-ouverte et sa date de fin est le 1er du mois
-        suivant, celle de la grille suivante —, compose les lignes
-        (``_composer_lignes``) et crée le move en posant ``periode_id``
-        (source unique du lien Période ↔ Facture, ADR 0004). Ne tamponne
-        PLUS la provision ici (``_tamponner_provision`` a migré à
-        l'**émission**, appelée par ``account.move._post()`` — #267, tranche
-        3 du PRD #264) : le brouillon créé ici porte donc, pour une Période
-        éligible (``_a_tamponner``), le **mesuré** en lecture directe
-        (``_quantite_facturee``), pas encore la provision tamponnée. Ne poste
-        jamais le move : l'émission (``action_post`` / ``account.move._post``)
-        reste un geste distinct — c'est elle, pas la création, qui tamponne,
-        re-génère, verrouille et impute le chèque énergie (tranche 1 du PRD
-        #264, #265 ; tranche 3, #267).
-        """
+        La grille est celle active à la date de DÉBUT, la grille engagée
+        (CONTEXT.md « Grille de prix ») : la Période est demi-ouverte et sa date de
+        fin est déjà celle de la grille suivante. Les Refacturations en file sont
+        prises par la première facture qui passe et y restent liées."""
         self.ensure_one()
+        self._verifier_facturable()
+        self._tamponner_provision()
         grille = self.env['grille.prix'].get_grille_active(self.date_debut, regime=self.regime_prix_periode)
-        return self.env['account.move'].create(
+        refacturations = self.souscription_id.refacturation_ids.filtered(lambda r: r.etat == 'a_refacturer')
+        facture = self.env['account.move']._emettre_facture_energie(
             {
                 'move_type': 'out_invoice',
                 'partner_id': self.souscription_id.partner_id.id,
                 'invoice_date': self.date_fin,
                 'periode_id': self.id,
-                'invoice_line_ids': self._composer_lignes(grille),
+                'invoice_line_ids': self._composer_lignes(grille) + refacturations._composer_lignes_groupees(),
             }
         )
+        refacturations.facture_id = facture
+        return facture

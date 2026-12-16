@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <odoo>
-    <!-- Régularisation (solde), toujours en brouillon dans cette tranche
-         (#236, ADR 0030 décisions 3-4) : formulaire de review du·de la
+    <!-- Régularisation (solde, #236, ADR 0030 décisions 3-4) : formulaire de review du·de la
          facturiste — lignes typées grille × cadran, signalements du dernier
          recalcul. -->
     <record id="view_souscription_regularisation_form" model="ir.ui.view">
@@ -12,7 +11,8 @@
                 <header>
                     <button name="action_recalculer" type="object" string="Recalculer"
                             class="btn-primary" invisible="etat == 'facturee'"/>
-                    <button name="action_creer_facture" type="object" string="Facturer"
+                    <button name="action_facturer" type="object" string="Facturer"
+                            confirm="La facture sera émise et envoyée. Une fois émise, elle ne se corrige que par un avoir."
                             class="btn-primary" invisible="etat == 'facturee'"/>
                     <field name="etat" widget="statusbar" readonly="1"/>
                 </header>

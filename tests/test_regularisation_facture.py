@@ -50,7 +50,7 @@ class TestRegularisationFactureProjection(SouscriptionsTestCase):
             [{'cadran': 'base', 'ecart_kwh': 50.0, 'prix_kwh': 0.15, 'detail': 'Janvier 2024 : 50.00 kWh'}],
         )
 
-        facture = regularisation._creer_facture()
+        facture = regularisation._facturer()
 
         self.assertEqual(facture.move_type, 'out_invoice')
         self.assertAlmostEqual(facture.amount_untaxed, 7.5, places=2)
@@ -70,7 +70,7 @@ class TestRegularisationFactureProjection(SouscriptionsTestCase):
         )
         self.assertLess(regularisation.montant_total, 0.0)
 
-        facture = regularisation._creer_facture()
+        facture = regularisation._facturer()
 
         self.assertEqual(facture.move_type, 'out_refund')
         self.assertAlmostEqual(facture.amount_untaxed, 5.0, places=2)  # |5.0 - 10.0|
@@ -92,7 +92,7 @@ class TestRegularisationFactureProjection(SouscriptionsTestCase):
             ],
         )
 
-        facture = regularisation._creer_facture()
+        facture = regularisation._facturer()
 
         lignes_produit = facture.invoice_line_ids.filtered(lambda l: l.display_type == 'product')
         self.assertEqual(len(lignes_produit), 2, 'une ligne par grille × cadran')
@@ -112,7 +112,7 @@ class TestRegularisationFactureProjection(SouscriptionsTestCase):
             [{'cadran': 'base', 'ecart_kwh': 40.0, 'prix_kwh': 0.15, 'tarif_solidaire': True, 'detail': ''}],
         )
 
-        facture = regularisation._creer_facture()
+        facture = regularisation._facturer()
 
         ligne_produit = facture.invoice_line_ids.filtered(lambda l: l.display_type == 'product')
         produit_solidaire = self.env['souscription.produit'].produit_energie('base', is_solidaire=True)
@@ -124,7 +124,7 @@ class TestRegularisationFactureProjection(SouscriptionsTestCase):
         """Rien à facturer : refus explicite plutôt qu'une Facture vide."""
         regularisation = self.env['souscription.regularisation'].create({'souscription_id': self.souscription_base.id})
         with self.assertRaises(UserError):
-            regularisation._creer_facture()
+            regularisation._facturer()
 
     def test_creer_facture_marque_facturee_et_refuse_une_seconde_facture(self):
         regularisation = self._regularisation(
@@ -132,20 +132,17 @@ class TestRegularisationFactureProjection(SouscriptionsTestCase):
             [{'cadran': 'base', 'ecart_kwh': 20.0, 'prix_kwh': 0.15, 'detail': 'Janvier 2024 : 20.00 kWh'}],
         )
 
-        regularisation._creer_facture()
+        regularisation._facturer()
 
         self.assertEqual(regularisation.etat, 'facturee')
         with self.assertRaises(UserError):
-            regularisation._creer_facture()
+            regularisation._facturer()
 
 
 @tagged('souscriptions', 'souscriptions_regularisation', 'souscriptions_cheque_energie', 'post_install', '-at_install')
 class TestRegularisationFactureChequeEnergie(SouscriptionsTestCase):
     """#172 : imputation FIFO du chèque énergie validé sur la facture de
-    régularisation, même mécanique que la mensuelle (test_periode_facture.py).
-    Déplacée de la création à l'ÉMISSION (tranche 1 du PRD #264, #265) :
-    `_creer_facture()` ne produit qu'un brouillon, l'imputation se déclenche
-    à `action_post()`."""
+    régularisation, même mécanique que la mensuelle (test_periode_facture.py)."""
 
     def _new_cheque(self, **kwargs):
         vals = {
@@ -178,113 +175,15 @@ class TestRegularisationFactureChequeEnergie(SouscriptionsTestCase):
         )
         return regularisation
 
-    def test_creation_avec_cheque_valide_reste_en_brouillon(self):
-        """AC #265, transposé à la régularisation : la création reste un
-        brouillon même avec un chèque validé disponible."""
-        cheque = self._new_cheque(montant=5.0)
-        cheque.action_valider()
-
-        regularisation = self._regularisation_avec_ecart()
-        facture = regularisation._creer_facture()
-
-        self.assertEqual(facture.state, 'draft')
-        self.assertAlmostEqual(cheque.solde, cheque.montant, places=2, msg='rien imputé avant émission')
-
     def test_cheque_valide_reduit_amount_residual_de_la_facture_de_regularisation(self):
         cheque = self._new_cheque(montant=5.0)
         cheque.action_valider()
 
         regularisation = self._regularisation_avec_ecart()
-        facture = regularisation._creer_facture()
-        self.assertEqual(facture.state, 'draft')
-
-        facture.action_post()
-
+        facture = regularisation._facturer()
         self.assertEqual(facture.state, 'posted')
         self.assertAlmostEqual(facture.amount_residual, facture.amount_total - 5.0, places=2)
         self.assertAlmostEqual(cheque.solde, 0.0, places=2)
-
-
-@tagged('souscriptions', 'souscriptions_regularisation', 'souscriptions_provenance', 'post_install', '-at_install')
-class TestRegularisationFactureRegenerationEmission(SouscriptionsTestCase):
-    """#266 (tranche 2 du PRD #264) : le chemin Régularisation est aussi
-    couvert par la re-génération préservante à l'émission — même mécanique
-    que la mensuelle (`test_periode_facture.py`), résolue par
-    `regularisation_id` au lieu de `periode_id`."""
-
-    def _regularisation_avec_ecart(self, montant_ecart=50.0):
-        regularisation = self.env['souscription.regularisation'].create(
-            {
-                'souscription_id': self.souscription_base.id,
-                'date_debut': date(2024, 1, 1),
-                'date_fin': date(2024, 2, 1),
-            }
-        )
-        self.env['souscription.regularisation.ligne'].create(
-            {
-                'regularisation_id': regularisation.id,
-                'grille_id': self.grille_prix.id,
-                'cadran': 'base',
-                'ecart_kwh': montant_ecart,
-                'prix_kwh': 0.15,
-                'detail': 'Janvier 2024 : 50.00 kWh',
-            }
-        )
-        return regularisation
-
-    def test_lignes_composees_par_la_regularisation_portent_le_flag(self):
-        regularisation = self._regularisation_avec_ecart()
-        lignes = regularisation._composer_lignes()
-        self.assertTrue(lignes)
-        self.assertTrue(all(vals.get('souscription_ligne_generee') is True for _cmd, _id, vals in lignes))
-
-    def test_ligne_manuelle_survit_a_la_regeneration_de_l_emission(self):
-        regularisation = self._regularisation_avec_ecart()
-        facture = regularisation._creer_facture()
-        produit = self.env.ref('souscriptions_odoo.souscriptions_product_energie_base')
-        facture.write(
-            {
-                'invoice_line_ids': [
-                    (
-                        0,
-                        0,
-                        {
-                            'product_id': produit.id,
-                            'name': 'Geste commercial regul',
-                            'quantity': 1.0,
-                            'price_unit': -2.0,
-                        },
-                    )
-                ]
-            }
-        )
-
-        facture.action_post()
-
-        ligne = facture.invoice_line_ids.filtered(lambda l: l.name == 'Geste commercial regul')
-        self.assertEqual(len(ligne), 1, 'la ligne manuelle survit à la re-génération')
-        self.assertEqual(ligne.price_unit, -2.0)
-
-    def test_lignes_generees_recomposees_a_l_emission(self):
-        regularisation = self._regularisation_avec_ecart()
-        facture = regularisation._creer_facture()
-        ids_avant = set(facture.invoice_line_ids.filtered('souscription_ligne_generee').ids)
-
-        facture.action_post()
-
-        ids_apres = set(facture.invoice_line_ids.filtered('souscription_ligne_generee').ids)
-        self.assertFalse(ids_avant & ids_apres, 'les anciennes lignes générées sont supprimées, pas réutilisées')
-        lignes_produit = facture.invoice_line_ids.filtered(lambda l: l.display_type == 'product')
-        self.assertEqual(len(lignes_produit), 1)
-
-    def test_suppression_directe_ligne_generee_refusee_en_brouillon(self):
-        regularisation = self._regularisation_avec_ecart()
-        facture = regularisation._creer_facture()
-        ligne = facture.invoice_line_ids.filtered('souscription_ligne_generee')[:1]
-        self.assertTrue(ligne)
-
-        with self.assertRaises(Exception):
-            ligne.unlink()
 
 
 @tagged(
@@ -325,7 +224,7 @@ class TestRegularisationFactureDocument(SouscriptionsTestMixin, HttpCase):
             }
         )
         cls.regularisation_test = regularisation
-        cls.facture_test = regularisation._creer_facture()
+        cls.facture_test = regularisation._facturer()
 
     def test_facture_regularisation_pdf(self):
         """Le PDF se génère sans erreur, justificatif des relevés frais compris."""

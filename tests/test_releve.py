@@ -282,7 +282,7 @@ class TestReleveVerrou(SouscriptionsTestCase):
         """write sur un relevé d'une Période dont la Facture est ÉMISE
         (postée) lève UserError (#14, condition dérivée amendée #267)."""
         periode, releve = self._periode_avec_releve()
-        periode._creer_facture().action_post()  # facture émise → période figée
+        periode._facturer()  # facture émise → période figée
 
         with self.assertRaises(UserError):
             releve.index_base = 999.0
@@ -291,7 +291,7 @@ class TestReleveVerrou(SouscriptionsTestCase):
         """create d'un relevé sur une Période dont la Facture est ÉMISE lève
         UserError."""
         periode, _releve = self._periode_avec_releve()
-        periode._creer_facture().action_post()
+        periode._facturer()
 
         with self.assertRaises(UserError):
             self.env['souscription.releve'].create(
@@ -302,7 +302,7 @@ class TestReleveVerrou(SouscriptionsTestCase):
         """unlink d'un relevé d'une Période dont la Facture est ÉMISE lève
         UserError."""
         periode, releve = self._periode_avec_releve()
-        periode._creer_facture().action_post()
+        periode._facturer()
 
         with self.assertRaises(UserError):
             releve.unlink()
@@ -319,41 +319,6 @@ class TestReleveVerrou(SouscriptionsTestCase):
         )
         autre.unlink()  # unlink OK
         self.assertFalse(autre.exists())
-
-    def test_releves_libres_avec_facture_brouillon(self):
-        """AC #267 : une Facture en BROUILLON qui référence la Période ne fige
-        pas ses relevés — write / create / unlink restent libres tant que la
-        facture n'est pas émise. Preuve, sans migration de données, que les
-        relevés gelés sous l'ancien régime (facture_id truthy = gelé) avec
-        facture encore en brouillon sont DE FAIT dé-gelés par la condition
-        dérivée."""
-        periode, releve = self._periode_avec_releve()
-        facture = periode._creer_facture()
-        self.assertEqual(facture.state, 'draft')
-
-        releve.index_base = 777.0  # ne lève rien
-        self.assertEqual(releve.index_base, 777.0)
-        autre = self.env['souscription.releve'].create(
-            {'periode_id': periode.id, 'date': date(2024, 1, 31), 'index_base': 800.0}
-        )
-        autre.unlink()  # ne lève rien
-        self.assertFalse(autre.exists())
-
-    def test_remise_en_brouillon_reouvre_lecriture_des_releves(self):
-        """Non-régression, seul le déclencheur change (#267) : le verrou est
-        symétrique de l'état réel de la Facture — remettre en brouillon une
-        Facture émise (`button_draft`) rouvre l'écriture des relevés, sans
-        suppression ni « défigeage » explicite."""
-        periode, releve = self._periode_avec_releve()
-        facture = periode._creer_facture()
-        facture.action_post()
-        with self.assertRaises(UserError):
-            releve.index_base = 999.0
-
-        facture.button_draft()
-
-        releve.index_base = 333.0  # de nouveau autorisé
-        self.assertEqual(releve.index_base, 333.0)
 
 
 @tagged('souscriptions', 'souscriptions_releve', 'post_install', '-at_install')
@@ -376,7 +341,7 @@ class TestReleveFacturePDF(SouscriptionsTestCase):
         Releve = self.env['souscription.releve']
         Releve.create({'periode_id': periode.id, 'date': date(2024, 1, 31), 'nature': 'estime', 'index_base': 10250.0})
         Releve.create({'periode_id': periode.id, 'date': date(2024, 1, 1), 'nature': 'reel', 'index_base': 10000.0})
-        facture = periode._creer_facture()
+        facture = periode._facturer()
 
         html = self._render_facture(facture)
 
@@ -399,7 +364,7 @@ class TestReleveFacturePDF(SouscriptionsTestCase):
         self.env['souscription.releve'].create(
             {'periode_id': periode.id, 'date': date(2024, 1, 1), 'nature': 'reel', 'index_base': 88888.0}
         )
-        facture = periode._creer_facture()
+        facture = periode._facturer()
 
         # Base : composition = 1 ligne abonnement + 1 ligne énergie, inchangée par les relevés.
         product_lines = facture.invoice_line_ids.filtered(lambda line: line.display_type == 'product')
@@ -420,7 +385,7 @@ class TestReleveFacturePDF(SouscriptionsTestCase):
                 'index_hc': 2000.0,
             }
         )
-        facture = periode._creer_facture()
+        facture = periode._facturer()
 
         html = self._render_facture(facture)
         self.assertIn('relevés utilisés', html)
@@ -433,7 +398,7 @@ class TestReleveFacturePDF(SouscriptionsTestCase):
         Releve.create({'periode_id': periode.id, 'date': date(2024, 1, 1), 'nature': 'reel', 'index_base': 9000.0})
         Releve.create({'periode_id': periode.id, 'date': date(2024, 1, 15), 'nature': 'reel', 'index_base': 9100.0})
         Releve.create({'periode_id': periode.id, 'date': date(2024, 1, 31), 'nature': 'reel', 'index_base': 50.0})
-        facture = periode._creer_facture()
+        facture = periode._facturer()
 
         html = self._render_facture(facture)
         for jalon in ('01/01/2024', '15/01/2024', '31/01/2024'):
@@ -460,7 +425,7 @@ class TestReleveFacturePDF(SouscriptionsTestCase):
                 'index_hcb': 444,
             }
         )
-        facture = periode._creer_facture()
+        facture = periode._facturer()
 
         html = self._render_facture(facture)
         # Les deux familles sont rendues : la valeur d'index_base (relevé avant

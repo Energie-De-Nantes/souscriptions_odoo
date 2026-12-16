@@ -14,8 +14,11 @@ réel de la dernière mensuelle d'un lissé (`_tamponner_provision`).
 """
 
 from datetime import date
+from unittest.mock import patch
 
+from odoo.exceptions import UserError
 from odoo.tests.common import tagged
+from odoo.tools import mute_logger
 
 from .common import (
     SouscriptionsTestCase,
@@ -395,3 +398,38 @@ class TestRegulariserClotures(SouscriptionsTestCase):
             self._regulariser(campagne)
 
         self.assertEqual(len(souscription.regularisation_ids), nb_regularisations, 'plus dans la file : non-événement')
+
+    # --- Une erreur ne coûte que son contrat (#407) ---
+
+    def test_une_cloture_en_erreur_n_arrete_pas_les_autres(self):
+        self._grille_moulin('Grille Clôture Erreur')
+        contrats = self.env['souscription.souscription']
+        for i in (1, 2):
+            contrat = self._souscription_lissee(f'RSC-CLOTURE-ERR-{i}', f'PDL_CLOTURE_ERR_{i}')
+            self._periode_legacy(contrat, 1, energie_base_kwh=225.0)
+            contrat.date_fin = date(2024, 1, 31)
+            contrats |= contrat
+        ko, saine = contrats
+        facturer = type(ko.regularisation_ids)._facturer
+
+        def planter(regularisation):
+            facture = facturer(regularisation)
+            if regularisation.souscription_id == ko:
+                raise UserError('panne après émission')
+            return facture
+
+        campagne = self._campagne(date(2024, 2, 1))
+        with (
+            self._sans_appel_reseau(),
+            patch.object(type(ko.regularisation_ids), '_facturer', planter),
+            mute_logger('odoo.addons.souscriptions_odoo.models.core.souscription_campagne'),
+        ):
+            self._regulariser(campagne)
+
+        self.assertEqual(saine.etat, 'resiliee')
+        self.assertEqual(ko.etat, 'en_attente_cloture')
+        self.assertFalse(ko.regularisation_ids, 'rien ne reste de la tentative')
+        self.assertEqual(ko.periode_ids.provision_base_kwh, 200.0)
+        recap = next(corps for corps in campagne.message_ids.mapped('body') if 'Émises : 1' in corps)
+        self.assertIn('panne après émission', recap)
+        self.assertIn(f'data-oe-id="{ko.id}"', recap, 'lien vers le contrat fautif')

@@ -1,6 +1,7 @@
 from . import (
     account_move,
     account_move_line,
+    account_move_send,
     electricore_client_fabrique,
     electricore_rsc_service,
     grille_prix,

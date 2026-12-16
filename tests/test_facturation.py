@@ -55,7 +55,7 @@ class TestFacturation(TransactionCase):
                 'souscription_id': self.souscription.id,
                 'date_debut': date(2024, 1, 1),
                 'date_fin': date(2024, 2, 1),
-                'provision_base_kwh': 100.0,
+                'energie_base_kwh': 100.0,
             }
         )
         # Période de 28 jours (1er février -> 29 février)
@@ -64,7 +64,7 @@ class TestFacturation(TransactionCase):
                 'souscription_id': self.souscription.id,
                 'date_debut': date(2024, 2, 1),
                 'date_fin': date(2024, 2, 29),
-                'provision_base_kwh': 100.0,
+                'energie_base_kwh': 100.0,
             }
         )
         self.assertEqual(periode_31.jours, 31)
@@ -90,12 +90,12 @@ class TestFacturation(TransactionCase):
                 'souscription_id': self.souscription.id,
                 'date_debut': date(2024, 1, 1),
                 'date_fin': date(2024, 1, 31),
-                'provision_base_kwh': 280.0,
+                'energie_base_kwh': 280.0,
             }
         )
 
         self.assertEqual(periode.souscription_id, self.souscription)
-        self.assertEqual(periode.provision_base_kwh, 280.0)
+        self.assertEqual(periode.energie_base_kwh, 280.0)
         self.assertEqual(periode.jours, 30)  # Janvier a 31 jours mais période 1-31 = 30 jours
 
     def test_creation_periode_hphc(self):
@@ -121,20 +121,6 @@ class TestFacturation(TransactionCase):
 
         self.assertEqual(periode.provision_hp_kwh, 150.0)
         self.assertEqual(periode.provision_hc_kwh, 120.0)
-
-    def test_ajouter_periodes_mensuelles(self):
-        """Test création automatique des périodes mensuelles"""
-        # Marquer la souscription comme active
-        self.souscription.active = True
-
-        count_before = len(self.souscription.periode_ids)
-
-        # Appeler la méthode de création des périodes
-        self.env['souscription.souscription'].ajouter_periodes_mensuelles()
-
-        # Vérifier qu'une période a été créée
-        count_after = len(self.souscription.periode_ids)
-        self.assertGreater(count_after, count_before)
 
     def test_generation_facture_complete(self):
         """Test complet de génération de facture avec TURPE"""
@@ -278,7 +264,7 @@ class TestFacturation(TransactionCase):
                 'souscription_id': self.souscription.id,
                 'date_debut': date(2024, 7, 1),
                 'date_fin': date(2024, 7, 31),
-                'provision_base_kwh': 250.0,
+                'energie_base_kwh': 250.0,
             }
         )
 
@@ -299,7 +285,7 @@ class TestFacturation(TransactionCase):
                 'souscription_id': self.souscription.id,
                 'date_debut': date(2024, 8, 1),
                 'date_fin': date(2024, 8, 31),
-                'provision_base_kwh': 220.0,
+                'energie_base_kwh': 220.0,
             }
         )
 
@@ -327,7 +313,7 @@ class TestFacturation(TransactionCase):
                 'souscription_id': self.souscription.id,
                 'date_debut': date(2024, 9, 1),
                 'date_fin': date(2024, 9, 30),
-                'provision_base_kwh': 200.0,
+                'energie_base_kwh': 200.0,
             }
         )
 

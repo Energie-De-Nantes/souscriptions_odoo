@@ -1,4 +1,5 @@
 from babel.dates import format_date
+from dateutil.relativedelta import relativedelta
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 
@@ -779,6 +780,24 @@ class SouscriptionPeriode(models.Model):
         }
         return self.create(vals)
 
+    @api.model
+    def _creer_sans_donnee(self, souscription, mois):
+        """Période du mois pour un contrat dont electricore ne dit rien (#405) :
+        elle entre dans la pile au lieu de bloquer le mois. Bornes déduites du
+        contrat, remplacées par celles d'Enedis dès qu'elles arrivent."""
+        debut = fields.Date.to_date(mois).replace(day=1)
+        fin = debut + relativedelta(months=1)
+        if souscription.date_fin:
+            fin = min(fin, souscription.date_fin + relativedelta(days=1))
+        return self.create(
+            {
+                'souscription_id': souscription.id,
+                'date_debut': max(debut, souscription.date_debut or debut),
+                'date_fin': fin,
+                'qualite': 'absente',
+            }
+        )
+
     def _releve_vals_depuis_objet(self, releve):
         """Mappe un `ObjetReleve` (contrat v3) vers les vals d'un
         `souscription.releve` enfant (ADR 0020 §6) : provenance conservée
@@ -820,6 +839,7 @@ class SouscriptionPeriode(models.Model):
             'has_changement': bool(meta.has_changement),
             'qualite': meta.qualite or 'incalculable',
             'statut_communication': meta.statut_communication or False,
+            'pdl_enedis': meta.pdl,
             'source_hash': meta.source_hash,
         }
 
@@ -854,6 +874,13 @@ class SouscriptionPeriode(models.Model):
         `account_move.py`."""
         self.ensure_one()
         vals = self._vals_atterrissage_v3(meta)
+        if self.qualite == 'absente':
+            # Née sans donnée (#405), avec des bornes déduites du contrat :
+            # celles d'Enedis prennent le relais.
+            vals.update(date_debut=fields.Date.to_date(meta.debut), date_fin=fields.Date.to_date(meta.fin))
+            if vals['qualite'] == 'incalculable':
+                # Rien de mesuré à écrire : ne pas effacer une estimation saisie.
+                vals = {champ: valeur for champ, valeur in vals.items() if not champ.startswith('energie_')}
         if not self._est_facturee_emise():
             vals['releve_ids'] = [(5, 0, 0)] + [
                 (0, 0, self._releve_vals_depuis_objet(releve)) for releve in (meta.releves_utilises or [])

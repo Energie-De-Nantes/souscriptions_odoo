@@ -33,7 +33,7 @@ from .common import periode_meta as _periode_meta_partage
 def _periode_meta(**kwargs):
     overrides = dict(
         ref_situation_contractuelle='RSC-JOURNAL-BASE',
-        pdl='14000000000099',
+        pdl=None,
         mois_annee='2024-03',
         debut='2024-03-01',
         fin='2024-04-01',

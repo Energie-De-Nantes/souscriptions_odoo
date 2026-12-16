@@ -160,7 +160,7 @@ class TestIntegration(TransactionCase):
                 'souscription_id': souscription.id,
                 'date_debut': date(2024, 3, 1),
                 'date_fin': date(2024, 3, 31),
-                'provision_base_kwh': 200.0,
+                'energie_base_kwh': 200.0,
             }
         )
 
@@ -202,7 +202,7 @@ class TestIntegration(TransactionCase):
                     'souscription_id': sous.id,
                     'date_debut': date(2024, 4, 1),
                     'date_fin': date(2024, 4, 30),
-                    'provision_base_kwh': 250.0,
+                    'energie_base_kwh': 250.0,
                 }
             )
 
@@ -292,7 +292,7 @@ class TestIntegration(TransactionCase):
                 'souscription_id': souscription.id,
                 'date_debut': date(2024, 5, 1),
                 'date_fin': date(2024, 5, 31),
-                'provision_base_kwh': 100.0,
+                'energie_base_kwh': 100.0,
             }
         )
 

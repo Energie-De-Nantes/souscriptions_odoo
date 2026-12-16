@@ -113,13 +113,6 @@ class TestCampagneFacturationSpine(SouscriptionsTestCase):
         campagne.etape_ids.invalidate_recordset()
         self.assertEqual(creer_factures.etat_prerequis, 'bloquee')
 
-    def test_aucun_champ_verification_ajoute_sur_periode_ou_refacturation(self):
-        """AC (ADR 0025) : la porte de vérif reste à la maille campagne — 0
-        champ de vérification sur souscription.periode / .refacturation."""
-        for modele in ('souscription.periode', 'souscription.refacturation'):
-            for nom_champ in self.env[modele]._fields:
-                self.assertNotIn('verifi', nom_champ.lower(), f'{modele}.{nom_champ} : champ de vérif inattendu')
-
     def test_menu_cycle_facturation_sous_racine_souscriptions(self):
         """AC : le menu « Cycle de facturation » liste les campagnes."""
         menu = self.env.ref('souscriptions_odoo.menu_souscription_campagne_facturation')

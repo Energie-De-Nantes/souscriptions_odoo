@@ -66,6 +66,9 @@
                         <button class="oe_stat_button" type="object" name="action_drill_down_a_facturer" icon="article">
                             <field name="nb_a_facturer" widget="statinfo" string="À facturer"/>
                         </button>
+                        <button class="oe_stat_button" type="object" name="action_drill_down_a_la_main" icon="pan_tool">
+                            <field name="nb_a_la_main" widget="statinfo" string="À la main"/>
+                        </button>
                         <button class="oe_stat_button" type="object" name="action_drill_down_facturees" icon="edit_square">
                             <field name="nb_facturees_brouillon" widget="statinfo" string="Facturées"/>
                         </button>

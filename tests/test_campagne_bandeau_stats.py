@@ -64,6 +64,7 @@ class TestCampagneBandeauStats(SouscriptionsTestCase):
         total_buckets = (
             self.campagne.nb_a_tirer
             + self.campagne.nb_a_facturer
+            + self.campagne.nb_a_la_main
             + self.campagne.nb_facturees_brouillon
             + self.campagne.nb_emises_bucket
         )

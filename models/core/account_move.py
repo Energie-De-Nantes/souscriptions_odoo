@@ -234,6 +234,7 @@ class AccountMove(models.Model):
         a_regenerer = self.filtered(
             lambda m: m.is_facture_energie and m.state == 'draft' and m._facture_de_la_source() == m
         )
+        a_regenerer.periode_id._verifier_facturable()
         for move in a_regenerer:
             if move.periode_id:
                 move.periode_id._tamponner_provision()

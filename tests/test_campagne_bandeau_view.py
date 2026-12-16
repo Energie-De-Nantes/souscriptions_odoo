@@ -22,6 +22,7 @@ class TestCampagneBandeauButtonBox(SouscriptionsTestCase):
         'action_drill_down_perimetre': 'nb_perimetre',
         'action_drill_down_a_tirer': 'nb_a_tirer',
         'action_drill_down_a_facturer': 'nb_a_facturer',
+        'action_drill_down_a_la_main': 'nb_a_la_main',
         'action_drill_down_facturees': 'nb_facturees_brouillon',
         'action_drill_down_emises': 'nb_emises_bucket',
         'action_drill_down_total_emis': 'total_emis_ttc',

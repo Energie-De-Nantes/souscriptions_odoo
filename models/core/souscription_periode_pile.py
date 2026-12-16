@@ -1,0 +1,191 @@
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError
+
+# Raisons qui sortent une Période du cas nominal (#405, PRD #403), dans l'ordre
+# d'affichage : code -> (libellé, quoi faire). Recalculées, jamais saisies.
+RAISONS = {
+    'manuel': (
+        'Contrat facturé à la main',
+        'Ce contrat sort du calcul automatique : voir le motif sur sa fiche, puis renseigner la période.',
+    ),
+    'absente': (
+        'Aucune donnée Enedis',
+        "Attendre les relevés, ou vérifier la RSC et la date d'entrée du contrat. À défaut, saisir une estimation.",
+    ),
+    'incalculable': (
+        'Consommation incalculable',
+        "Un index manque au début ou à la fin du mois. Attendre le relevé, ou saisir une estimation de l'énergie.",
+    ),
+    'pdl': (
+        'PDL différent chez Enedis',
+        "La RSC du contrat désigne un autre point de livraison : corriger l'un ou l'autre avant de facturer.",
+    ),
+    'provision': (
+        'Lissé sans provision',
+        'Saisir la provision sur cette période, et sur le contrat pour les mois suivants.',
+    ),
+}
+# Deux façons de dire « pas de consommation » : signer l'une vaut pour l'autre.
+SANS_CONSO = {'absente', 'incalculable'}
+
+
+class SouscriptionPeriodePile(models.Model):
+    """Pile « À la main » : on automatise le cas nominal, le reste se traite
+    ici, avec sa raison. Une Période dans la pile ne peut pas être facturée ; elle
+    en sort quand la cause disparaît, ou quand quelqu'un la signe."""
+
+    _inherit = 'souscription.periode'
+
+    partner_id = fields.Many2one(related='souscription_id.partner_id', string='Souscripteur·rice')
+    qualite = fields.Selection(selection_add=[('absente', 'Aucune donnée')])
+    pdl_enedis = fields.Char(string='PDL chez Enedis', readonly=True)
+
+    raisons = fields.Char(string='Raisons (codes)', compute='_compute_raisons', store=True)
+    raison = fields.Selection(
+        [(code, libelle) for code, (libelle, _consigne) in RAISONS.items()],
+        string='Raison',
+        compute='_compute_raisons',
+        store=True,
+    )
+    a_la_main = fields.Boolean(string='À la main', compute='_compute_raisons', store=True, index=True)
+    a_la_main_depuis = fields.Datetime(string='Depuis', compute='_compute_raisons', store=True)
+    consigne = fields.Text(string='Que faire', compute='_compute_consigne')
+    alertes = fields.Char(string='Alertes', compute='_compute_alertes', store=True, help='À regarder, sans bloquer.')
+
+    verification_note = fields.Text(string='Explication', help='Ce qui a été vérifié ou corrigé, et pourquoi.')
+    verifie_par_id = fields.Many2one('res.users', string='Vérifié par', readonly=True, copy=False)
+    verifie_le = fields.Datetime(string='Vérifié le', readonly=True, copy=False)
+    raisons_verifiees = fields.Char(readonly=True, copy=False)
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        energies = [champ for champ in self._CHAMPS_MESURE_COMPOSES if champ.startswith('energie_')]
+        for vals in vals_list:
+            # Ni verdict ni énergie : personne n'a rien mesuré ni estimé.
+            if not vals.get('qualite') and not any(vals.get(champ) for champ in energies):
+                vals['qualite'] = 'absente'
+        return super().create(vals_list)
+
+    @api.depends('souscription_id.name', 'mois_annee')
+    def _compute_display_name(self):
+        for periode in self:
+            periode.display_name = f'{periode.souscription_id.name} — {periode.mois_annee or ""}'
+
+    def _raisons(self):
+        """Codes des raisons actives, dans l'ordre de ``RAISONS``."""
+        self.ensure_one()
+        if self._est_facturee_emise():
+            return []
+        souscription = self.souscription_id
+        au_reel = self._a_tamponner()
+        actives = {
+            'manuel': souscription.motif_facturation_manuelle,
+            'absente': self.qualite == 'absente',
+            # Un lissé se facture sur sa provision : sa conso du mois n'y change rien.
+            'incalculable': self.qualite == 'incalculable' and au_reel,
+            'pdl': self.pdl_enedis and self.pdl_enedis != souscription.pdl,
+            'provision': not au_reel
+            and not (self.provision_base_kwh or self.provision_hp_kwh or self.provision_hc_kwh),
+        }
+        return [code for code in RAISONS if actives[code]]
+
+    @api.depends(
+        'qualite',
+        'pdl_enedis',
+        'lisse_periode',
+        'date_debut',
+        'date_fin',
+        'provision_base_kwh',
+        'provision_hp_kwh',
+        'provision_hc_kwh',
+        'facture_legacy_ref',
+        'move_ids.state',
+        'move_ids.move_type',
+        'raisons_verifiees',
+        'souscription_id.pdl',
+        'souscription_id.date_fin',
+        'souscription_id.motif_facturation_manuelle',
+    )
+    def _compute_raisons(self):
+        for periode in self:
+            raisons = periode._raisons()
+            # Une raison apparue après la signature remet la Période dans la pile.
+            restantes = set(raisons) - set((periode.raisons_verifiees or '').split(','))
+            periode.raisons = ','.join(raisons)
+            periode.raison = raisons[0] if raisons else False
+            periode.a_la_main = bool(restantes)
+            periode.a_la_main_depuis = (periode.a_la_main_depuis or fields.Datetime.now()) if restantes else False
+
+    @api.depends('raisons', 'souscription_id.motif_facturation_manuelle')
+    def _compute_consigne(self):
+        for periode in self:
+            lignes = [' : '.join(RAISONS[code]) for code in (periode.raisons or '').split(',') if code]
+            if periode.souscription_id.motif_facturation_manuelle and lignes:
+                lignes.append(f'Motif du contrat : {periode.souscription_id.motif_facturation_manuelle}')
+            periode.consigne = '\n'.join(lignes)
+
+    @api.depends(
+        'qualite',
+        'has_changement',
+        'puissance_moyenne_kva',
+        'puissance_souscrite_periode',
+        'souscription_id.mode_paiement',
+    )
+    def _compute_alertes(self):
+        for periode in self:
+            alertes = []
+            if periode.qualite == 'estimée':
+                alertes.append('conso estimée')
+            # Un changement en cours de mois explique l'écart : la moyenne tombe entre deux puissances.
+            if (
+                periode.puissance_moyenne_kva
+                and not periode.has_changement
+                and abs(periode.puissance_moyenne_kva - periode.puissance_souscrite_periode) > 0.01
+            ):
+                alertes.append(f'puissance {periode.puissance_moyenne_kva:g} kVA chez Enedis')
+            if not periode.souscription_id.mode_paiement:
+                alertes.append('mode de paiement manquant')
+            periode.alertes = ', '.join(alertes)
+
+    def action_verifier(self):
+        """Signature « Vérifié à la main » : qui, quand, pourquoi — tracée sur la
+        Souscription, pour rester lisible mois après mois."""
+        for periode in self.filtered('a_la_main'):
+            note = (periode.verification_note or '').strip()
+            if not note:
+                raise UserError(_('Expliquez en un mot ce qui a été vérifié ou corrigé avant de signer.'))
+            raisons = set(periode.raisons.split(','))
+            if raisons & SANS_CONSO:
+                raisons |= SANS_CONSO
+            libelles = ', '.join(RAISONS[code][0] for code in periode.raisons.split(','))
+            periode.write(
+                {
+                    'raisons_verifiees': ','.join(sorted(raisons)),
+                    'verifie_par_id': self.env.user.id,
+                    'verifie_le': fields.Datetime.now(),
+                }
+            )
+            periode.souscription_id.message_post(
+                body=_(
+                    'Période %(mois)s vérifiée à la main (%(raisons)s) : %(note)s',
+                    mois=periode.mois_annee,
+                    raisons=libelles,
+                    note=note,
+                )
+            )
+
+    def _verifier_facturable(self):
+        """Garde unique : aucun chemin ne facture une Période de la pile."""
+        for periode in self.filtered('a_la_main'):
+            raise UserError(
+                _(
+                    '%(contrat)s, %(mois)s : à traiter à la main avant de facturer.\n%(consigne)s',
+                    contrat=periode.souscription_id.name,
+                    mois=periode.mois_annee,
+                    consigne=periode.consigne,
+                )
+            )
+
+    def _creer_facture(self):
+        self._verifier_facturable()
+        return super()._creer_facture()

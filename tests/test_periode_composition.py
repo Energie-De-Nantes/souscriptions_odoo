@@ -260,7 +260,7 @@ class TestPeriodeComposition(SouscriptionsTestCase):
 
     def test_creer_facture_pose_periode_id_et_partner(self):
         """La coquille _creer_facture émet le move avec periode_id et le bon partner."""
-        periode = self._periode(self.souscription_base, provision_base_kwh=100.0)
+        periode = self._periode(self.souscription_base, energie_base_kwh=100.0)
         facture = periode._creer_facture()
 
         self.assertEqual(facture.move_type, 'out_invoice')
@@ -304,7 +304,9 @@ class TestPeriodeComposition(SouscriptionsTestCase):
         """AC3 (#234) : comportement lissé inchangé — la provision contractuelle
         fixée à la création n'est pas écrasée par le mesuré, ni au brouillon
         ni à l'émission (#267)."""
-        periode = self._periode(self.souscription_hphc, provision_hp_kwh=150.0, provision_hc_kwh=100.0)
+        periode = self._periode(
+            self.souscription_hphc, provision_hp_kwh=150.0, provision_hc_kwh=100.0, qualite='réelle'
+        )
         self.assertTrue(periode.lisse_periode)
 
         facture = periode._creer_facture()
@@ -340,7 +342,7 @@ class TestPeriodeComposition(SouscriptionsTestCase):
     def test_periode_surface_facture_brouillon(self):
         """Une facture en BROUILLON liée à une période reste visible côté gestion :
         facture_id la référence, facture_state l'expose, move_ids la contient."""
-        periode = self._periode(self.souscription_base, provision_base_kwh=100.0)
+        periode = self._periode(self.souscription_base, energie_base_kwh=100.0)
         facture = periode._creer_facture()  # créée en brouillon (non postée)
 
         self.assertEqual(facture.state, 'draft')
@@ -350,7 +352,7 @@ class TestPeriodeComposition(SouscriptionsTestCase):
 
     def test_periode_facture_state_suit_la_remise_en_brouillon(self):
         """facture_state suit l'état réel : postée puis remise en brouillon."""
-        periode = self._periode(self.souscription_base, provision_base_kwh=100.0)
+        periode = self._periode(self.souscription_base, energie_base_kwh=100.0)
         facture = periode._creer_facture()
 
         facture.action_post()

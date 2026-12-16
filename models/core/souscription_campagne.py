@@ -403,6 +403,7 @@ class SouscriptionCampagneFacturation(models.Model):
     nb_a_tirer = fields.Integer(string='À tirer', compute='_compute_stats_bandeau')
     nb_a_facturer = fields.Integer(string='À facturer', compute='_compute_stats_bandeau')
     nb_facturees_brouillon = fields.Integer(string='Facturées', compute='_compute_stats_bandeau')
+    nb_a_la_main = fields.Integer(string='À la main', compute='_compute_stats_bandeau')
     nb_emises_bucket = fields.Integer(string='Émises', compute='_compute_stats_bandeau')
     total_emis_ttc = fields.Monetary(
         string='Total émis TTC', compute='_compute_stats_bandeau', currency_field='currency_id'
@@ -585,6 +586,9 @@ class SouscriptionCampagneFacturation(models.Model):
         # déjà côté action (#284) mais le compteur dérivé l'ignorait.
         if periode.facture_legacy_ref:
             return 'emise'
+        # Hors du cycle (#405) : ni reste-à-faire, ni obstacle pour les autres.
+        if periode.a_la_main:
+            return 'a_la_main'
         if not periode.facture_id:
             return 'a_facturer'
         return 'emise' if periode.facture_state == 'posted' else 'facturee'
@@ -650,7 +654,7 @@ class SouscriptionCampagneFacturation(models.Model):
         `_reste_a_faire` — upgrade en une seule requête groupée si ça devient
         lent un jour."""
         self.ensure_one()
-        buckets = {statut: self.env['souscription.souscription'] for statut in self._STATUTS_ORDONNES}
+        buckets = {statut: self.env['souscription.souscription'] for statut in (*self._STATUTS_ORDONNES, 'a_la_main')}
         for souscription in self._souscriptions_facturables():
             buckets[self._statut_facturation(souscription)] |= souscription
         return buckets
@@ -681,7 +685,7 @@ class SouscriptionCampagneFacturation(models.Model):
         """Travail restant pour « Émettre factures » : les brouillons du
         mois."""
         self.ensure_one()
-        return self._factures_du_mois().filtered(lambda f: f.state == 'draft')
+        return self._factures_du_mois().filtered(lambda f: f.state == 'draft' and not f.periode_id.a_la_main)
 
     def _factures_postees_du_mois(self):
         """Réussites de « Émettre factures » pour la notification de fin :
@@ -708,6 +712,7 @@ class SouscriptionCampagneFacturation(models.Model):
             campagne.nb_a_tirer = len(buckets['a_tirer'])
             campagne.nb_a_facturer = len(buckets['a_facturer'])
             campagne.nb_facturees_brouillon = len(buckets['facturee'])
+            campagne.nb_a_la_main = len(buckets['a_la_main'])
             campagne.nb_emises_bucket = len(buckets['emise'])
             campagne.nb_perimetre = sum(len(bucket) for bucket in buckets.values())
             factures_emises = campagne._factures_du_mois().filtered(lambda f: f.state == 'posted')
@@ -739,6 +744,12 @@ class SouscriptionCampagneFacturation(models.Model):
     def action_drill_down_a_facturer(self):
         self.ensure_one()
         return self._action_liste_souscriptions(self._souscriptions_par_bucket()['a_facturer'], _('À facturer'))
+
+    def action_drill_down_a_la_main(self):
+        self.ensure_one()
+        action = self.env['ir.actions.act_window']._for_xml_id('souscriptions_odoo.action_souscription_periode_pile')
+        action['domain'] = [('a_la_main', '=', True), ('mois', '=', self.mois)]
+        return action
 
     def action_drill_down_facturees(self):
         self.ensure_one()

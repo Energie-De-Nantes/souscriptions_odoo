@@ -173,6 +173,13 @@ class SouscriptionPullMetaPeriodesService(models.AbstractModel):
             )
             for periode in existantes:
                 conservees.append(f'{periode.souscription_id.name} ({periode.mois_annee}) : mois absent du flux')
+            if creer_manquantes:
+                sans_periode = (
+                    self.env['souscription.souscription'].browse(souscription_ids) - existantes.souscription_id
+                )
+                for souscription in sans_periode:
+                    Periode._creer_sans_donnee(souscription, mois_cle_requete)
+                    creees.append(f'{souscription.name} ({mois_str}) : aucune donnée Enedis')
 
         return creees, rafraichies, inchangees, conservees, erreurs
 
@@ -202,7 +209,7 @@ class SouscriptionPullMetaPeriodesService(models.AbstractModel):
             return
 
         qualite = meta.qualite or 'incalculable'
-        if qualite not in _QUALITES_FIABLES:
+        if qualite not in _QUALITES_FIABLES and existante.qualite != 'absente':
             conservees.append(f'{souscription.name} ({meta.mois_annee}) : qualité {qualite}')
             return
 

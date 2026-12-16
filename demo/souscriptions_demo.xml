@@ -202,6 +202,20 @@
             <field name="turpe_variable">6.80</field>
         </record>
 
+        <!-- Pile « À la main » (#405) : deux raisons courantes -->
+        <record id="demo_periode_pile_incalculable" model="souscription.periode">
+            <field name="souscription_id" ref="demo_souscription_pro"/>
+            <field name="date_debut">2024-07-01</field>
+            <field name="date_fin">2024-08-01</field>
+            <field name="qualite">incalculable</field>
+        </record>
+        <record id="demo_periode_pile_absente" model="souscription.periode">
+            <field name="souscription_id" ref="demo_souscription_solidaire"/>
+            <field name="date_debut">2024-07-01</field>
+            <field name="date_fin">2024-08-01</field>
+            <field name="qualite">absente</field>
+        </record>
+
         <!-- ================================ -->
         <!-- PÉRIODES D'OUVERTURE (BACKFILL MIGRATION — #107, ADR 0023 §3) -->
         <!-- ================================ -->

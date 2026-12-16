@@ -108,7 +108,7 @@ def periode_meta(**overrides):
     lisible de tête), ils doivent se voir."""
     base = dict(
         ref_situation_contractuelle='RSC-00000000000001',
-        pdl='14000000000001',
+        pdl=None,
         mois_annee='2024-01',
         debut='2024-01-01',
         fin='2024-02-01',

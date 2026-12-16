@@ -40,6 +40,7 @@ from . import (
     test_periode_form,
     test_periode_mois,
     test_periode_ouverture,
+    test_periode_pile,
     test_periode_snapshot,
     test_poll_affaires_enedis,
     test_portal,

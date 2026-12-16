@@ -89,8 +89,8 @@
                                 <h3>Contrat</h3>
                                 <div class="fe_kv">
                                     <div><span class="v">
-                                        <t t-if="souscription.type_tarif == 'hphc'">HP/HC</t><t t-else="">Base</t>
-                                        · <span t-field="souscription.puissance_souscrite"/>
+                                        <t t-if="not souscription.puissance_hors_grille"><t t-if="souscription.type_tarif == 'hphc'">HP/HC</t><t t-else="">Base</t> · </t>
+                                        <span t-field="souscription.puissance_affichee"/>
                                     </span></div>
                                     <div t-if="souscription.tarif_solidaire"><span class="fe_pill">Tarif solidaire</span></div>
                                     <div><span class="k">Réf. usager·ère </span><span class="v" t-out="o.partner_id.id"/></div>

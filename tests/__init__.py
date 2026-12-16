@@ -38,6 +38,7 @@ from . import (
     test_periode_energie,
     test_periode_facture,
     test_periode_form,
+    test_periode_lignes,
     test_periode_mois,
     test_periode_ouverture,
     test_periode_pile,

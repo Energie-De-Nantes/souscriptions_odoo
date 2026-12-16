@@ -202,6 +202,29 @@
             <field name="turpe_variable">6.80</field>
         </record>
 
+        <!-- Contrat C4 (#406) : hors grille, lignes écrites à la main -->
+        <record id="demo_souscription_c4" model="souscription.souscription">
+            <field name="partner_id" ref="demo_client_pro"/>
+            <field name="pdl">PDL22516914044444</field>
+            <field name="puissance_hors_grille">42 / 48 / 60 / 60 kVA</field>
+            <field name="motif_facturation_manuelle">C4 : calcul au tableur</field>
+            <field name="type_tarif">base</field>
+            <field name="date_debut">2024-01-01</field>
+            <field name="mode_paiement">virement</field>
+        </record>
+        <record id="demo_periode_c4" model="souscription.periode">
+            <field name="souscription_id" ref="demo_souscription_c4"/>
+            <field name="date_debut">2024-07-01</field>
+            <field name="date_fin">2024-08-01</field>
+            <field name="qualite">réelle</field>
+            <field name="ligne_ids" eval="[
+                (0, 0, {'product_id': ref('souscriptions_product_abonnement_standard'), 'name': 'Abonnement C4', 'quantite': 31, 'prix_unitaire': 4.10}),
+                (0, 0, {'product_id': ref('souscriptions_product_energie_hp'), 'name': 'Énergie HPH', 'quantite': 2400, 'prix_unitaire': 0.1820}),
+                (0, 0, {'product_id': ref('souscriptions_product_energie_hc'), 'name': 'Énergie HCH', 'quantite': 900, 'prix_unitaire': 0.1410}),
+                (0, 0, {'product_id': ref('souscriptions_product_prestation_enedis'), 'name': 'Dépassement de puissance (F12 Enedis)', 'quantite': 1, 'prix_unitaire': 37.23}),
+            ]"/>
+        </record>
+
         <!-- Pile « À la main » (#405) : deux raisons courantes -->
         <record id="demo_periode_pile_incalculable" model="souscription.periode">
             <field name="souscription_id" ref="demo_souscription_pro"/>

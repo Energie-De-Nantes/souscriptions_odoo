@@ -14,6 +14,7 @@ from . import (
     souscription_consentement,
     souscription_mail_config,
     souscription_periode,
+    souscription_periode_ligne,
     souscription_periode_pile,
     souscription_produit,
     souscription_pull_meta_periodes_service,

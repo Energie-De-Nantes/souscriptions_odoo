@@ -126,7 +126,27 @@
                     <!-- Énergie : niveau de saisie piloté par le calendrier de comptage
                          (config_cadrans) ; provisions/écart pilotés par le type de tarif
                          facturé et le lissage (ADR 0005). -->
-                    <group string="Énergie">
+                    <group string="À facturer">
+                        <group>
+                            <field name="montant_prevu"/>
+                            <field name="lignes_a_la_main"/>
+                        </group>
+                        <group>
+                            <field name="piece_ids" widget="many2many_binary"/>
+                        </group>
+                        <field name="ligne_ids" nolabel="1" colspan="2" invisible="not lignes_a_la_main">
+                            <list editable="bottom">
+                                <field name="sequence" widget="handle"/>
+                                <field name="product_id"/>
+                                <field name="name"/>
+                                <field name="quantite"/>
+                                <field name="uom_id"/>
+                                <field name="prix_unitaire"/>
+                                <field name="montant" sum="Total HT"/>
+                            </list>
+                        </field>
+                    </group>
+                    <group string="Énergie" invisible="lignes_a_la_main">
                         <group string="Mesure réseau (cadrans)"
                                invisible="config_cadrans != '4_cadrans'">
                             <field name="energie_hph_kwh"/>
@@ -283,6 +303,7 @@
                 <!-- La consigne commence par le libellé de la raison. -->
                 <field name="raison" optional="hide"/>
                 <field name="consigne"/>
+                <field name="montant_prevu" optional="show"/>
                 <field name="a_la_main_depuis" widget="remaining_days"/>
                 <field name="alertes" optional="show"/>
             </list>

@@ -45,7 +45,7 @@
                                         </a>
                                     </td>
                                     <td><t t-out="souscription.pdl or '-'"/></td>
-                                    <td><t t-out="souscription.puissance_souscrite"/></td>
+                                    <td><t t-out="souscription.puissance_affichee"/></td>
                                     <td>
                                         <t t-if="souscription.type_tarif == 'base'">Base</t>
                                         <t t-else="">HP/HC</t>
@@ -142,7 +142,7 @@
                                         </tr>
                                         <tr>
                                             <td class="text-muted">Puissance souscrite</td>
-                                            <td class="fw-bold"><t t-out="souscription.puissance_souscrite"/></td>
+                                            <td class="fw-bold"><t t-out="souscription.puissance_affichee"/></td>
                                         </tr>
                                         <tr>
                                             <td class="text-muted">Type de tarif</td>

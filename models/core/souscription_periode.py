@@ -124,12 +124,12 @@ class SouscriptionPeriode(models.Model):
     )
     puissance_moyenne_kva = fields.Float(
         string='Puissance moyenne (kVA)',
-        readonly=True,
         help='Moyenne pondérée physique (C15) de la puissance sur la période — grandeur réseau, '
         'distincte de la puissance souscrite (paramètre contractuel snapshotté).',
     )
 
-    jours = fields.Integer(compute='_compute_jours', store=True)
+    # Corrigeable à la main (#406) : jours offerts, entrée ou sortie décalée.
+    jours = fields.Integer(compute='_compute_jours', store=True, readonly=False)
 
     # Snapshot contractuel figé à la création (historisation typée — #14).
     # Ces valeurs peuvent changer dans la souscription ; la période garde celles
@@ -332,6 +332,8 @@ class SouscriptionPeriode(models.Model):
         {
             'date_debut',
             'date_fin',
+            'jours',
+            'lignes_a_la_main',
             'pdl',
             'config_cadrans',
             'provision_hp_kwh',

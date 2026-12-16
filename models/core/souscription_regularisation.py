@@ -208,6 +208,10 @@ class SouscriptionRegularisation(models.Model):
                 continue
             if periode.legacy_regularisee:
                 continue  # déjà soldée en legacy : exclusion silencieuse, pas une anomalie
+            if periode.lignes_a_la_main:
+                # Facturée sur un calcul humain : la grille ne sait pas prixer l'écart.
+                signalements.append(f'{periode.mois_annee} : lignes écrites à la main, à régulariser à la main.')
+                continue
             couvertes |= periode  # examiné = couvert, écart nul compris
 
             cadrans = Grille._CADRANS_FACTURES.get(periode.type_tarif_periode, [])

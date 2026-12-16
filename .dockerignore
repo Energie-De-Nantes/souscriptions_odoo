@@ -14,8 +14,7 @@ __pycache__/
 *.md
 plan.md
 
-# Tests (optionnel, peuvent être exclus pour réduire la taille)
-tests/
+# tests/ reste dans l'image : la CI les joue depuis elle.
 
 # Fichiers de configuration locaux
 odoo-server.log

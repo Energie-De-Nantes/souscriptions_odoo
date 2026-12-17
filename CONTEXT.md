@@ -89,7 +89,11 @@ le flux Enedis manque, *gestes commerciaux*, ajustements. À l'**émission** de 
 **facturé** — l'*énergie facturée* par cadran, jours, puissance, taxes, relevés-justificatifs —
 est **figé** (historisation) et lié à la facture ; son **mesuré** (énergies par cadran, verdicts, coûts réseau
 servis par electricore) reste **vivant** : electricore fait foi et le raffine à tout moment, y
-compris après facturation. C'est le **seul endroit où l'on corrige** : la *Facture* n'existe qu'émise. Porte
+compris après facturation. C'est le **seul endroit où l'on corrige** une quantité : la *Facture* n'existe
+qu'émise. Les **réglages** du contrat (tarif, puissance, lissage, provision, régime, solidaire, majoration,
+PDL, RSC, calendrier) s'y recopient et **suivent le contrat** jusqu'à la facture, sauf une valeur saisie
+ici : on corrige le contrat, pas les deux (ADR 0006 amendé). Un **mois en retard** (antérieur au dernier
+mois révolu) garde ses réglages de prix et demande à un humain. Porte
 ce qui est **facturé** — pas une copie du coût réseau ; la marge se calcule à la demande côté
 analytique en rejouant electricore. Elle est la **source analytique** typée : ses champs se lisent
 et s'agrègent **directement**, jamais reconstruits depuis les lignes de facture (`ligne → produit →
@@ -99,9 +103,11 @@ est un brouillon facturable, pas une copie figée d'electricore).
 
 **Pile « À la main »** :
 Les *Périodes* qui sortent du cas nominal, avec leur **raison** (contrat facturé à la main, aucune
-donnée Enedis, conso incalculable, PDL différent, lissé sans provision, échec de la facturation)
+donnée Enedis, conso incalculable, PDL différent, lissé sans provision, mois en retard dont le contrat a
+changé depuis, échec de la facturation)
 et quoi faire. Les raisons sont **recalculées**, jamais saisies. Une Période en sort quand la cause
-disparaît, ou quand quelqu'un la **signe** avec une explication ; une raison nouvelle l'y remet. Un
+disparaît, ou quand quelqu'un la **signe** avec une explication ; une raison nouvelle l'y remet, et un
+réglage du contrat qui change ce qu'elle facture annule la signature. Un
 **échec de facturation** garde le message de l'erreur et s'efface à la relance suivante. Elle ne peut pas être
 facturée et **ne retient pas** les autres. Chaque contrat du périmètre a sa Période du mois, même
 sans donnée Enedis (qualité *Aucune donnée*).
@@ -138,8 +144,8 @@ date de **fin** de Période (la borne de fin est exclue — même piège que la 
 **Énergie facturée** :
 La quantité d'énergie, par cadran facturé, que les *Factures* émises ont réellement portée pour
 une *Période* — le « facturé ». **N'évolue que par l'émission d'une facture qui la porte** :
-fixée à la **création** de la Période pour un contrat *lissé* (la provision contractuelle), à
-l'**émission** pour un contrat non lissé (la meilleure mesure/estimation du moment), puis
+fixée à l'**émission** — la provision du contrat pour un *lissé*, la meilleure mesure/estimation du
+moment sinon —, puis
 déplacée uniquement par l'émission d'une facture de *régularisation* qui solde l'écart — la
 Période reste en permanence la somme exacte de ce que ses factures ont porté (historisation
 **raffinée**, toujours opposable, ADR 0030). Gelée contre tout le reste : pulls, éditions. Se distingue de l'**énergie

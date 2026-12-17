@@ -565,6 +565,8 @@ class Souscription(models.Model):
         if vals.get('id_affaire') and 'id_affaire_date_saisie' not in vals:
             vals = dict(vals, id_affaire_date_saisie=fields.Date.context_today(self))
 
+        reglages_avant = {s: s._reglages_periode() for s in self}
+
         # RSC nouvellement acquise (#90) : la demande liée avance à « En
         # service » — que la RSC vienne du poll (#89) ou d'une saisie
         # manuelle (#87), l'automatisme s'accroche au fait, pas au canal.
@@ -578,7 +580,37 @@ class Souscription(models.Model):
             nouvellement_resolues = self.filtered(lambda s: s.ref_situation_contractuelle and not rsc_avant.get(s.id))
             nouvellement_resolues._avancer_demande_valide_sge()
 
+        # Corriger le contrat suffit (#416) : ses Périodes non facturées suivent.
+        for sous, avant in reglages_avant.items():
+            apres = sous._reglages_periode()
+            if apres != avant:
+                sous.periode_ids._suivre_contrat(avant, apres)
+
         return res
+
+    def _reglages_periode(self):
+        """Ce que le contrat recopie sur ses Périodes : à leur création, puis à
+        chaque changement tant qu'elles ne sont pas facturées (#416). Source unique,
+        valeurs typées (#14) : la facturation les lit sans parsing."""
+        self.ensure_one()
+        base = self.type_tarif == 'base'
+        provisions = self._provisions_cadrans() if self.lisse else dict.fromkeys(('base', 'hp', 'hc'), 0.0)
+        return {
+            'pdl': self.pdl,
+            'ref_situation_contractuelle': self.ref_situation_contractuelle,
+            'config_cadrans': self.config_cadrans or ('base' if base else '4_cadrans'),
+            'type_tarif_periode': self.type_tarif,
+            'puissance_souscrite_periode': float(self.puissance_souscrite or 0),
+            'lisse_periode': self.lisse,
+            'tarif_solidaire_periode': self.tarif_solidaire,
+            'regime_prix_periode': self.regime_prix,
+            # Arrondi comme en base : comparé plus tard à la copie de la Période.
+            'coeff_pro_periode': round(self.coeff_pro, 2),
+            'lignes_a_la_main': bool(self.puissance_hors_grille),
+            'provision_base_kwh': provisions['base'] if base else 0.0,
+            'provision_hp_kwh': 0.0 if base else provisions['hp'],
+            'provision_hc_kwh': 0.0 if base else provisions['hc'],
+        }
 
     def _avancer_demande_valide_sge(self):
         """Auto-move (#90, reciblé #100 ADR 0022 §3 — pas de RSC sans C15
@@ -789,8 +821,8 @@ class Souscription(models.Model):
         """Provision mensuelle par cadran facturé ('base'/'hp'/'hc') — source
         unique (#73). HP/HC explicites (`provision_hp_kwh`/`provision_hc_kwh`)
         si renseignées, tel que peuplé par le raccordement ; sinon répartition
-        70% HP / 30% HC de `provision_mensuelle_kwh`. Consommée par la création
-        de Période (snapshot figé, ADR 0006) et par la projection documents
+        70% HP / 30% HC de `provision_mensuelle_kwh`. Consommée par les réglages
+        recopiés sur la Période (ADR 0006) et par la projection documents
         (ADR 0016) : la règle de répartition ne vit qu'ici.
         """
         self.ensure_one()

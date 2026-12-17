@@ -1,5 +1,8 @@
+from dateutil.relativedelta import relativedelta
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+
+from .souscription_periode import PROVISIONS
 
 # Raisons qui sortent une Période du cas nominal (#405, PRD #403), dans l'ordre
 # d'affichage : code -> (libellé, quoi faire). Recalculées, jamais saisies.
@@ -30,11 +33,28 @@ RAISONS = {
     ),
     'provision': (
         'Lissé sans provision',
-        'Saisir la provision sur cette période, et sur le contrat pour les mois suivants.',
+        'Saisir la provision sur le contrat : cette période la reprend.',
+    ),
+    'reglages': (
+        'Réglages différents du contrat',
+        'Le contrat a changé alors que ce mois était déjà passé. Si le contrat était faux, « Reprendre les réglages '
+        'du contrat ». Si le changement est postérieur à ce mois, signer : il se facture avec ses anciens réglages.',
     ),
 }
 # Deux façons de dire « pas de consommation » : signer l'une vaut pour l'autre.
 SANS_CONSO = {'absente', 'incalculable'}
+
+# Réglages qui peuvent changer en cours de contrat, sans que le contrat dise à
+# partir de quand : un mois déjà passé ne les reprend pas sans un humain (#416).
+REGLAGES_DATES = (
+    'type_tarif_periode',
+    'puissance_souscrite_periode',
+    'lisse_periode',
+    'tarif_solidaire_periode',
+    'regime_prix_periode',
+    'coeff_pro_periode',
+    'lignes_a_la_main',
+)
 
 
 class SouscriptionPeriodePile(models.Model):
@@ -64,6 +84,13 @@ class SouscriptionPeriodePile(models.Model):
     # relance humaine : un essai par clic, jamais de boucle.
     echec_facturation = fields.Char(string='Échec de la facturation', readonly=True, copy=False)
 
+    reglages_repris = fields.Char(
+        string='Réglages repris du contrat',
+        readonly=True,
+        copy=False,
+        help='Réglages de prix changés sur le contrat après la création de cette période, et repris ici.',
+    )
+
     raisons = fields.Char(string='Raisons (codes)', compute='_compute_raisons', store=True)
     raison = fields.Selection(
         [(code, libelle) for code, (libelle, _consigne) in RAISONS.items()],
@@ -85,9 +112,6 @@ class SouscriptionPeriodePile(models.Model):
     def create(self, vals_list):
         energies = [champ for champ in self._fields if champ.startswith('energie_')]
         for vals in vals_list:
-            if 'lignes_a_la_main' not in vals:
-                souscription = self.env['souscription.souscription'].browse(vals['souscription_id'])
-                vals['lignes_a_la_main'] = bool(souscription.puissance_hors_grille)
             # Ni verdict ni énergie : personne n'a rien mesuré ni estimé.
             if not vals.get('qualite') and not any(vals.get(champ) for champ in energies):
                 vals['qualite'] = 'absente'
@@ -97,6 +121,96 @@ class SouscriptionPeriodePile(models.Model):
     def _compute_display_name(self):
         for periode in self:
             periode.display_name = f'{periode.souscription_id.name} — {periode.mois_annee or ""}'
+
+    # === Suivre le contrat tant que la facture n'existe pas (#416, ADR 0006 amendé) ===
+
+    def _est_en_retard(self):
+        """Mois antérieur au dernier mois révolu, celui qu'on facture normalement."""
+        self.ensure_one()
+        return self.mois < fields.Date.context_today(self).replace(day=1) - relativedelta(months=1)
+
+    def _compte_pour_la_facture(self, champ):
+        """Changer ce réglage changerait-il quelque chose à ce qu'on facture ici ?"""
+        self.ensure_one()
+        if self.lignes_a_la_main:
+            return champ == 'lignes_a_la_main'
+        if champ == 'config_cadrans':
+            return False  # ne pilote que la saisie
+        if champ == 'puissance_souscrite_periode':
+            return not self.puissance_moyenne_kva  # sinon la puissance d'Enedis fait le prix
+        if champ == 'lisse_periode':
+            return not self._est_periode_cloture()  # au réel dans tous les cas
+        if champ in PROVISIONS:
+            return not self._a_tamponner()
+        return True
+
+    def _libelles_reglages(self, champs):
+        return ', '.join(self._fields[champ].string.split(' (')[0].lower() for champ in champs)
+
+    def _ecarts_contrat(self):
+        """Réglages datés où cette Période diffère de son contrat, et qui comptent."""
+        self.ensure_one()
+        if self.lignes_a_la_main or not self.souscription_id:
+            return []
+        reglages = self.souscription_id._reglages_periode()
+        return [c for c in REGLAGES_DATES if self[c] != reglages[c] and self._compte_pour_la_facture(c)]
+
+    def _suivre_contrat(self, avant, apres):
+        """Le contrat est passé des réglages `avant` à `apres` : les Périodes non
+        facturées reprennent ce qui a changé.
+
+        Recopié ou saisi ? Une valeur égale à l'ancienne valeur du contrat en était la
+        copie, elle suit ; une valeur différente a été saisie ici, elle reste.
+
+        Un mois en retard garde ses réglages datés et sa provision, sauf s'il n'en
+        avait pas : la raison « réglages » demande à un humain.
+
+        La signature tombe si le changement compte pour la facture."""
+        changes = [champ for champ in apres if apres[champ] != avant[champ]]
+        for periode in self:
+            if periode._est_facturee_emise():
+                continue
+            suivis = [champ for champ in changes if periode[champ] == avant[champ]]
+            if periode.ligne_ids and 'lignes_a_la_main' in suivis:
+                suivis.remove('lignes_a_la_main')
+            en_retard = periode._est_en_retard()
+            if en_retard and 'provision' not in periode._raisons():
+                suivis = [champ for champ in suivis if champ not in PROVISIONS]
+            comptent = [champ for champ in suivis if periode._compte_pour_la_facture(champ)]
+            if en_retard:
+                suivis = [champ for champ in suivis if champ not in REGLAGES_DATES]
+            vals = {champ: apres[champ] for champ in suivis}
+            if 'config_cadrans' in vals:
+                # Écrites avec lui, les énergies ne sont pas recalculées : changer de
+                # calendrier ne doit pas effacer une consommation mesurée ou estimée.
+                vals.update({c: periode[c] for c in ('energie_base_kwh', 'energie_hp_kwh', 'energie_hc_kwh')})
+            if comptent:
+                vals['raisons_verifiees'] = False
+            repris = [champ for champ in comptent if champ in suivis and champ in REGLAGES_DATES]
+            if repris:
+                vals['reglages_repris'] = periode._libelles_reglages(repris)
+            if vals:
+                periode.write(vals)
+
+    def action_reprendre_contrat(self):
+        """Le contrat était faux, ce mois en retard aussi : il en reprend les réglages."""
+        for periode in self:
+            ecarts = periode._ecarts_contrat()
+            if periode._est_facturee_emise() or not ecarts:
+                continue
+            reglages = periode.souscription_id._reglages_periode()
+            vals = {champ: reglages[champ] for champ in REGLAGES_DATES}
+            if {'type_tarif_periode', 'lisse_periode'} & set(ecarts):
+                # L'ancienne provision ne vaut plus : autres cadrans, ou plus de lissage.
+                vals.update({champ: reglages[champ] for champ in PROVISIONS})
+            periode.souscription_id.message_post(
+                body=_(
+                    'Période %(mois)s : réglages repris du contrat (%(reglages)s).',
+                    mois=periode.mois_annee,
+                    reglages=periode._libelles_reglages(ecarts),
+                )
+            )
+            periode.write({**vals, 'raisons_verifiees': False})
 
     def _raisons(self):
         """Codes des raisons actives, dans l'ordre de ``RAISONS``."""
@@ -113,17 +227,22 @@ class SouscriptionPeriodePile(models.Model):
             # Un lissé se facture sur sa provision : sa conso du mois n'y change rien.
             'incalculable': self.qualite == 'incalculable' and au_reel,
             'pdl': self.pdl_enedis and self.pdl_enedis != souscription.pdl,
+            # Sur les cadrans facturés : une provision Base ne couvre pas un tarif HP/HC.
             'provision': not au_reel
-            and not (self.provision_base_kwh or self.provision_hp_kwh or self.provision_hc_kwh),
+            and not any(
+                self[f'provision_{cadran}_kwh']
+                for cadran, _libelle in self.env['grille.prix']._CADRANS_FACTURES.get(self.type_tarif_periode, ())
+            ),
+            'reglages': self._ecarts_contrat(),
         }
         return [code for code in RAISONS if actives[code]]
 
     @api.depends(
         'echec_facturation',
-        'lignes_a_la_main',
         'qualite',
         'pdl_enedis',
-        'lisse_periode',
+        'puissance_moyenne_kva',
+        *REGLAGES_DATES,
         'date_debut',
         'date_fin',
         'provision_base_kwh',
@@ -135,6 +254,13 @@ class SouscriptionPeriodePile(models.Model):
         'souscription_id.pdl',
         'souscription_id.date_fin',
         'souscription_id.motif_facturation_manuelle',
+        'souscription_id.type_tarif',
+        'souscription_id.puissance_souscrite',
+        'souscription_id.puissance_hors_grille',
+        'souscription_id.lisse',
+        'souscription_id.tarif_solidaire',
+        'souscription_id.regime_prix',
+        'souscription_id.coeff_pro',
     )
     def _compute_raisons(self):
         for periode in self:
@@ -152,6 +278,7 @@ class SouscriptionPeriodePile(models.Model):
             consignes = {code: ' : '.join(raison) for code, raison in RAISONS.items()}
             consignes['manuel'] = f'Contrat facturé à la main : {periode.souscription_id.motif_facturation_manuelle}'
             consignes['echec'] = f'{periode.echec_facturation}\n{RAISONS["echec"][1]}'
+            consignes['reglages'] += f' ({periode._libelles_reglages(periode._ecarts_contrat())})'
             lignes = [consignes[code] for code in (periode.raisons or '').split(',') if code]
             periode.consigne = '\n'.join(lignes)
 
@@ -160,6 +287,7 @@ class SouscriptionPeriodePile(models.Model):
         'has_changement',
         'puissance_moyenne_kva',
         'puissance_souscrite_periode',
+        'reglages_repris',
         'souscription_id.mode_paiement',
     )
     def _compute_alertes(self):
@@ -175,6 +303,8 @@ class SouscriptionPeriodePile(models.Model):
                 and abs(periode.puissance_moyenne_kva - periode.puissance_souscrite_periode) > 0.01
             ):
                 alertes.append(f'puissance {periode.puissance_moyenne_kva:g} kVA chez Enedis')
+            if periode.reglages_repris:
+                alertes.append(f'contrat changé après la création du mois : {periode.reglages_repris}')
             if not periode.souscription_id.mode_paiement:
                 alertes.append('mode de paiement manquant')
             periode.alertes = ', '.join(alertes)
@@ -239,7 +369,7 @@ class SouscriptionPeriodePile(models.Model):
         return [(0, 0, ligne._vals_facture()) for ligne in self.ligne_ids]
 
     @api.depends(
-        'lignes_a_la_main',
+        *REGLAGES_DATES,
         'ligne_ids.montant',
         'jours',
         'puissance_moyenne_kva',

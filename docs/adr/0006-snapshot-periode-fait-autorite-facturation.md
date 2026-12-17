@@ -73,3 +73,40 @@ régénère au fil de l'eau (`souscription.periode._est_facturee_emise`, `write(
 sur l'état *live* de la Souscription, reproductibilité de la facture depuis ce qui a été
 gelé — reste entier ; seul le **moment** où ce gel devient irréversible se déplace de « la
 Période a une Facture » à « la Facture référençant la Période est postée ».
+
+## Amendement (#416) — la copie suit le contrat jusqu'à la facture
+
+La copie posée à la création ne bougeait plus : corriger le contrat ne corrigeait pas la Période, et
+il fallait saisir deux fois. Elle suit maintenant le contrat tant que la Période n'est pas facturée
+(`souscription.periode._suivre_contrat`, appelée par `souscription.write()`). Le principe reste :
+la composition ne lit que la Période, et une Période facturée, ici ou dans l'ancien système, ne
+bouge jamais.
+
+**Recopié ou saisi.** Une valeur égale à l'**ancienne** valeur du contrat en était la copie : elle
+suit. Une valeur différente a été saisie sur la Période : elle reste. Aucun marqueur à tenir à jour.
+Limite : une saisie identique au contrat passe pour une copie. Champ par champ : corriger la
+provision HP à la main n'empêche pas la provision HC de suivre.
+
+**Mois en retard.** Le contrat ne dit pas si l'on corrige une erreur ou si l'on change à une date, et
+aucune règle simple ne peut le deviner. Règle retenue :
+
+- le **dernier mois révolu** suit tout, sans geste ; un réglage de prix repris après coup s'affiche
+  en alerte ;
+- un mois **antérieur** garde ses réglages de prix (tarif, puissance, lissage, solidaire, régime,
+  majoration, hors grille) et entre dans la pile avec la raison « Réglages différents du contrat ».
+  Contrat faux : un bouton reprend ses réglages. Contrat changé depuis : on signe ;
+- une provision revue ne vaut pas pour un mois antérieur (l'écart se règle en régularisation), sauf
+  s'il n'en avait aucune : il ne pouvait pas être facturé ;
+- PDL, RSC et calendrier suivent toujours : ils ne font pas le prix.
+
+**Limites connues.** Un changement saisi début mars, avant que février soit facturé, s'applique à
+février, avec l'alerte pour seul signal : facturer d'abord, changer ensuite. Une Période **créée**
+après le changement naît avec les réglages du jour, quel que soit son mois. Seule une date d'effet sur
+le contrat lèverait ces deux cas.
+
+**Signature.** Elle tombe quand un réglage change ce que la Période facture. Ne comptent pas : la
+puissance de la fiche quand Enedis donne la moyenne du mois, la provision d'un contrat au réel, le
+lissage d'une Période de clôture, le calendrier, et tout réglage quand les lignes sont écrites à la main.
+
+Écarté : des champs calculés natifs, qui écraseraient les saisies et ne sauraient pas distinguer les
+mois ; un drapeau « saisi à la main » par champ, à tenir à jour sur chaque chemin d'écriture.

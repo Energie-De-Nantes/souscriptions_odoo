@@ -115,7 +115,15 @@ On y corrige les quantités (énergie, jours, puissance : les prix restent calcu
 ses **lignes à la main** (produit, quantité, prix), qui remplacent le calcul. Un contrat **hors
 grille** (au-delà de 36 kVA) s'écrit toujours ainsi, et se régularise à la main.
 _Éviter_ : « en erreur » (la période attend quelqu'un, rien n'a échoué) ; bloquer pour une simple
-alerte (conso estimée, puissance de la fiche différente, mode de paiement manquant).
+alerte (conso estimée, puissance de la fiche différente) ou pour un *contrat à régler*.
+
+**Contrat à régler** :
+Une *Souscription* qu'on facture encore (en service ou en attente de clôture) et dont la facture ne
+pourrait pas être **envoyée** ou **encaissée** : contact sans adresse mail, *mode de paiement* manquant,
+prélèvement sans IBAN ou sans *mandat* actif. Constats **recalculés à la lecture**, jamais saisis, avec
+quoi faire ; visibles toute l'année dans leur liste, sur le contrat et sur ses Périodes. Ils alertent
+sans bloquer : la facture reste juste. Sans l'outillage Enterprise, le mandat n'est pas réclamé.
+_Éviter_ : y mettre une règle sur l'état du point Enedis (elle appartient à electricore).
 
 **Période d'ouverture** :
 Une *Période* backfillée par la migration (#107, ADR 0023 décision 3) pour un mois non

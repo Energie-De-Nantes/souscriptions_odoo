@@ -18,6 +18,7 @@ from . import (
     test_cheque_energie,
     test_chronologie,
     test_cloture_campagne,
+    test_contrat_a_regler,
     test_documents_contractuels,
     test_electricore_client_fabrique,
     test_encaissement_une_clic,

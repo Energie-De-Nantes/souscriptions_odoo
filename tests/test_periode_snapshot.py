@@ -1,10 +1,11 @@
 """
 Tests du snapshot contractuel typé de la Période (issue #14, ADR 0005/0006).
 
-La Période recopie les paramètres contractuels de la Souscription sous une forme *typée* : `type_tarif_periode` est une clé de sélection
-(`base`/`hphc`, jamais le libellé traduit `"Base"`) et
-`puissance_souscrite_periode` un nombre (kVA, jamais la chaîne `"6 kVA"`). La
-composition de facture lit ces valeurs directement, sans parsing.
+La Période recopie les paramètres contractuels de la Souscription sous une
+forme *typée* : `type_tarif_periode` est une clé de sélection (`base`/`hphc`,
+jamais le libellé traduit `"Base"`) et `puissance_souscrite_periode` un nombre
+(kVA, jamais la chaîne `"6 kVA"`). La composition de facture lit ces valeurs
+directement, sans parsing.
 """
 
 from datetime import date

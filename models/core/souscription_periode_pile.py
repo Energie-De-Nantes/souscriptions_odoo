@@ -103,6 +103,8 @@ class SouscriptionPeriodePile(models.Model):
     consigne = fields.Text(string='Que faire', compute='_compute_consigne')
     alertes = fields.Char(string='Alertes', compute='_compute_alertes', store=True, help='À regarder, sans bloquer.')
 
+    contrat_a_regler = fields.Text(related='souscription_id.a_regler', string='À régler sur le contrat')
+
     verification_note = fields.Text(string='Explication', help='Ce qui a été vérifié ou corrigé, et pourquoi.')
     verifie_par_id = fields.Many2one('res.users', string='Vérifié par', readonly=True, copy=False)
     verifie_le = fields.Datetime(string='Vérifié le', readonly=True, copy=False)
@@ -288,7 +290,6 @@ class SouscriptionPeriodePile(models.Model):
         'puissance_moyenne_kva',
         'puissance_souscrite_periode',
         'reglages_repris',
-        'souscription_id.mode_paiement',
     )
     def _compute_alertes(self):
         for periode in self:
@@ -305,8 +306,6 @@ class SouscriptionPeriodePile(models.Model):
                 alertes.append(f'puissance {periode.puissance_moyenne_kva:g} kVA chez Enedis')
             if periode.reglages_repris:
                 alertes.append(f'contrat changé après la création du mois : {periode.reglages_repris}')
-            if not periode.souscription_id.mode_paiement:
-                alertes.append('mode de paiement manquant')
             periode.alertes = ', '.join(alertes)
 
     def action_verifier(self):

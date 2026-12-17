@@ -8,6 +8,7 @@ from . import (
     res_config_settings,
     res_partner,
     souscription,
+    souscription_a_regler,
     souscription_campagne,
     souscription_cheque_energie,
     souscription_chronologie,

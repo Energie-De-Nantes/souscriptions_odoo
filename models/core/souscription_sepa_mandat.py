@@ -56,6 +56,13 @@ class SouscriptionSepaMandat(models.AbstractModel):
         vals = self._mandat_sepa_vals(partner_bank, journal, date_signature=date_signature, rum=rum)
         return self.env['sdd.mandate'].create(vals)
 
+    def partenaires_mandates(self):
+        """Contacts qui ont un mandat actif (#416), ou `None` si l'outillage Enterprise
+        est absent : personne ne pourrait y créer le mandat qu'on réclamerait."""
+        if 'sdd.mandate' not in self.env:
+            return None
+        return self.env['sdd.mandate'].sudo().search([('state', '=', 'active')]).partner_id
+
     def _resoudre_journal_sdd(self):
         """Résout dynamiquement le journal comptable portant la méthode de
         paiement SDD (prélèvement SEPA) — jamais configuré en dur (#187).

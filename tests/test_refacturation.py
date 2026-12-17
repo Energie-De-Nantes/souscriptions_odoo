@@ -3,12 +3,13 @@ Tests des Prestations à refacturer (#8 / ADR 0009).
 
 Une `souscription.refacturation` est un poste Enedis refacturable, indépendant de la
 Période : c'est un en-cours (`facture_id` NULL = file « à refacturer ») que la
-Souscription **rassemble** sur la facture de la période au moment de
-`creer_factures()`, puis flague (`facture_id`).
+première facture qui passe rassemble, puis flague (`facture_id`).
 """
 
+import ast
 from datetime import date
 
+from odoo.tests import Form
 from odoo.tests.common import TransactionCase, tagged
 from odoo.tools import mute_logger
 from psycopg2 import IntegrityError
@@ -31,25 +32,24 @@ class TestRefacturation(SouscriptionsTestCase):
 
     def test_presta_a_refacturer_ramassee_et_flaggee(self):
         """Tracer bullet : une presta à refacturer (non mise en attente) atterrit
-        sur la facture mensuelle et reçoit son facture_id quand creer_factures()
-        tourne."""
+        sur la facture mensuelle et reçoit son facture_id."""
         presta = self._presta(self.souscription_base)
         self.create_test_periode(self.souscription_base, provision_base_kwh=100.0)
         self.assertFalse(presta.facture_id, 'à refacturer avant facturation')
 
-        self.souscription_base.creer_factures()
+        self.facturer(self.souscription_base)
 
         self.assertTrue(presta.facture_id, 'flaggée après facturation')
         self.assertIn('Déplacement technicien', presta.facture_id.invoice_line_ids.mapped('name'))
 
     def test_presta_en_attente_exclue_de_la_facturation_auto(self):
         """Opt-out (ADR 0012) : une prestation mise en attente par le·la
-        facturiste n'est PAS ramassée par creer_factures() — elle reste dans
+        facturiste n'est PAS ramassée à la facturation — elle reste dans
         la file, facture_id NULL."""
         presta = self._presta(self.souscription_base, reference='F15-HOLD', en_attente=True)
         self.create_test_periode(self.souscription_base, provision_base_kwh=100.0)
 
-        self.souscription_base.creer_factures()
+        self.facturer(self.souscription_base)
 
         self.assertFalse(presta.facture_id, 'la presta en attente reste hors facture')
 
@@ -63,24 +63,11 @@ class TestRefacturation(SouscriptionsTestCase):
         presta = self._presta(self.souscription_base, reference='F15-ETAT-EA', en_attente=True)
         self.assertEqual(presta.etat, 'en_attente')
 
-    def test_etat_facturee_sur_facture_brouillon(self):
-        """Ramassée sur une facture encore en brouillon → « facturée »."""
-        presta = self._presta(self.souscription_base, reference='F15-ETAT-FACT')
-        self.create_test_periode(self.souscription_base, provision_base_kwh=100.0)
-        self.souscription_base.creer_factures()
-        self.assertEqual(presta.facture_id.state, 'draft')
-        self.assertEqual(presta.etat, 'facturee')
-
     def test_etat_emise_apres_emission_facture(self):
-        """Émission de la facture (brouillon → posted) : l'état dérivé passe
-        « facturée » → « émise » automatiquement (recalcul, pas de cron)."""
+        """Facturée : l'état dérivé passe à « émise » tout seul."""
         presta = self._presta(self.souscription_base, reference='F15-ETAT-EMISE')
         self.create_test_periode(self.souscription_base, provision_base_kwh=100.0)
-        self.souscription_base.creer_factures()
-        self.assertEqual(presta.etat, 'facturee')
-
-        presta.facture_id.action_post()
-
+        self.facturer(self.souscription_base)
         self.assertEqual(presta.facture_id.state, 'posted')
         self.assertEqual(presta.etat, 'emise')
 
@@ -138,9 +125,8 @@ class TestRefacturation(SouscriptionsTestCase):
         )
         self.create_test_periode(self.souscription_base, provision_base_kwh=100.0)
 
-        self.souscription_base.creer_factures()
+        self.facturer(self.souscription_base)
         facture = self.souscription_base.refacturation_ids.filtered(lambda p: p.reference == 'F15-TVA').facture_id
-        facture.action_post()
 
         self.assertEqual(facture.state, 'posted', 'la facture avec lignes prestation + indemnité se pose')
         ligne_presta = facture.invoice_line_ids.filtered(lambda l: l.name == 'Déplacement')
@@ -151,10 +137,10 @@ class TestRefacturation(SouscriptionsTestCase):
     def test_presta_negative_se_nette_dans_la_facture(self):
         """Une prestation négative (pénalité de coupure due par Enedis) atterrit
         comme ligne négative sur la facture mensuelle."""
-        periode = self.create_test_periode(self.souscription_base, provision_base_kwh=100.0)
+        periode = self.create_test_periode(self.souscription_base, energie_base_kwh=280.0)
         self._presta(self.souscription_base, reference='F15-NEG', libelle='Pénalité coupure', prix=-30.0)
 
-        self.souscription_base.creer_factures()
+        self.facturer(self.souscription_base)
 
         ligne_neg = periode.facture_id.invoice_line_ids.filtered(lambda l: l.name == 'Pénalité coupure')
         self.assertEqual(len(ligne_neg), 1)
@@ -168,7 +154,7 @@ class TestRefacturation(SouscriptionsTestCase):
         self._presta(self.souscription_base, reference='F15-SEC2', libelle='Déplacement technicien')
         self.create_test_periode(self.souscription_base, provision_base_kwh=100.0)
 
-        self.souscription_base.creer_factures()
+        self.facturer(self.souscription_base)
 
         facture = self.souscription_base.refacturation_ids.mapped('facture_id')
         self.assertEqual(len(facture), 1)
@@ -188,7 +174,7 @@ class TestRefacturation(SouscriptionsTestCase):
         « Prestations Enedis » sur la facture."""
         periode = self.create_test_periode(self.souscription_base, provision_base_kwh=100.0)
 
-        self.souscription_base.creer_factures()
+        self.facturer(self.souscription_base)
 
         sections = periode.facture_id.invoice_line_ids.filtered(
             lambda l: l.display_type == 'line_section' and l.name == 'Prestations Enedis'
@@ -201,15 +187,6 @@ class TestRefacturation(SouscriptionsTestCase):
         vide = self.env['souscription.refacturation']
         self.assertEqual(vide._composer_lignes_groupees(), [])
 
-    def test_composer_lignes_groupees_pose_le_flag_sur_la_section(self):
-        """#279 : la section porte le flag de provenance, comme les sections
-        Abonnement/Énergie — recomposable par la recompose préservante."""
-        presta = self._presta(self.souscription_base, reference='F15-SECFLAG')
-        _cmd, _id, vals_section = presta._composer_lignes_groupees()[0]
-        self.assertEqual(vals_section['display_type'], 'line_section')
-        self.assertEqual(vals_section['name'], 'Prestations Enedis')
-        self.assertTrue(vals_section['souscription_ligne_generee'])
-
     def test_presta_facturee_une_seule_fois_sur_plusieurs_periodes(self):
         """Deux périodes facturées en un run : la presta n'atterrit que sur UNE
         facture, jamais dupliquée (pas de double facturation)."""
@@ -221,25 +198,41 @@ class TestRefacturation(SouscriptionsTestCase):
             self.souscription_base, date_debut=date(2024, 2, 1), date_fin=date(2024, 2, 29), provision_base_kwh=100.0
         )
 
-        self.souscription_base.creer_factures()
+        self.facturer(self.souscription_base)
 
         lignes = (p1.facture_id | p2.facture_id).invoice_line_ids.filtered(lambda l: l.name == 'Déplacement technicien')
         self.assertEqual(len(lignes), 1, 'facturée exactement une fois')
 
-    def test_supprimer_facture_remet_presta_dans_la_file(self):
-        """Supprimer la facture (échappatoire de correction, ADR 0007) re-met la
-        prestation dans la file « à refacturer » (ondelete=set null)."""
-        presta = self._presta(self.souscription_base, reference='F15-DEL')
-        self.create_test_periode(self.souscription_base, provision_base_kwh=100.0)
-        self.souscription_base.creer_factures()
-        facture = presta.facture_id
-        self.assertTrue(facture)
-        self.assertEqual(presta.etat, 'facturee')
+    def test_geste_commercial_saisi_a_la_main_se_deduit_de_la_facture(self):
+        """Un geste en euros (#407) se saisit sans référence : la séquence la
+        pose. Il se déduit sous sa propre section, avec le produit de sa nature."""
+        produit = self.env.ref('souscriptions_odoo.souscriptions_product_geste_commercial')
+        tva = self.env['account.tax'].create(
+            {'name': 'TVA geste 20%', 'amount': 20.0, 'amount_type': 'percent', 'type_tax_use': 'sale'}
+        )
+        produit.taxes_id = tva
+        gestes = self.env['souscription.refacturation']
+        contexte = ast.literal_eval(self.env.ref('souscriptions_odoo.action_souscription_refacturation').context)
+        for libelle, prix in (('Panne de compteur', -10.0), ('Erreur de facturation', -5.0)):
+            with Form(self.env['souscription.refacturation'].with_context(**contexte)) as formulaire:
+                formulaire.souscription_id = self.souscription_base
+                formulaire.libelle = libelle
+                formulaire.prix = prix
+            gestes += formulaire.record
+        self.assertEqual(set(gestes.mapped('nature')), {'geste'}, "nature par défaut à l'écran")
+        self._presta(self.souscription_base, reference='F15-ET-GESTE')
+        periode = self.create_test_periode(self.souscription_base, provision_base_kwh=100.0)
 
-        facture.unlink()  # brouillon → suppression autorisée
+        self.facturer(self.souscription_base)
 
-        self.assertFalse(presta.facture_id, 'remise dans la file après suppression de la facture')
-        self.assertEqual(presta.etat, 'a_refacturer', 'état dérivé recalculé : de retour dans la file')
+        self.assertEqual(len(set(gestes.mapped('reference'))), 2, 'deux références distinctes')
+        noms = periode.facture_id.invoice_line_ids.mapped('name')
+        self.assertLess(noms.index('Prestations Enedis'), noms.index('Gestes commerciaux'))
+        self.assertLess(noms.index('Gestes commerciaux'), noms.index('Panne de compteur'))
+        ligne = periode.facture_id.invoice_line_ids.filtered(lambda l: l.name == 'Panne de compteur')
+        self.assertEqual(ligne.product_id, produit)
+        self.assertEqual(ligne.tax_ids, tva, 'la TVA suit le produit de la nature')
+        self.assertEqual(ligne.price_subtotal, -10.0)
 
     def test_action_prestations_groupe_par_etat(self):
         """L'écran de vérification : une action Prestations existe, sur le bon
@@ -282,6 +275,6 @@ class TestDemoRefacturations(TransactionCase):
         self.assertLess(negative.prix, 0)
         self.assertFalse(negative.facture_id)
 
-        # Déjà facturée : rattachée à la facture mars (brouillon)
+        # Déjà facturée, avec la facture de février
         facturee = self.env.ref('souscriptions_odoo.demo_presta_deplacement')
-        self.assertEqual(facturee.facture_id, self.env.ref('souscriptions_odoo.demo_facture_mars_admin'))
+        self.assertEqual(facturee.facture_id, self.env.ref('souscriptions_odoo.demo_facture_fevrier_admin'))

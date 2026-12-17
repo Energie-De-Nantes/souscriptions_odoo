@@ -50,7 +50,6 @@ class TestActionReglementsEnAttente(SouscriptionsTestCase):
         if mode_paiement is not None:
             self.souscription_base.mode_paiement = mode_paiement
         periode, facture = self.create_test_invoice(self.souscription_base, **periode_kwargs)
-        facture.action_post()
         return facture
 
     def _domaine_action(self):
@@ -76,11 +75,12 @@ class TestActionReglementsEnAttente(SouscriptionsTestCase):
         self.assertFalse(facture.souscription_id.mode_paiement)
         self.assertTrue(self._dans_la_vue(facture))
 
-    def test_facture_brouillon_exclue(self):
-        self.souscription_base.mode_paiement = 'virement'
-        periode, facture = self.create_test_invoice(self.souscription_base)
-        self.assertEqual(facture.state, 'draft')
-        self.assertFalse(self._dans_la_vue(facture))
+    def test_avoir_en_brouillon_exclu(self):
+        """Un avoir en préparation n'est pas une créance à encaisser."""
+        facture = self._facture_posted('virement')
+        avoir = facture._reverse_moves([{'invoice_date': facture.invoice_date}])
+        self.assertEqual(avoir.state, 'draft')
+        self.assertFalse(self._dans_la_vue(avoir))
 
     def test_facture_soldee_exclue(self):
         """Reste-à-payer nul (ex. chèque énergie couvrant tout) : sort du

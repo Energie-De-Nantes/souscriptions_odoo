@@ -127,3 +127,11 @@ Energie-De-Nantes/electricore#590), amendant le §2 :
    champ TVA ; taux numérique → *prestation* taxée. La TVA suit le produit choisi par la nature
    (§5), jamais un taux recopié par ligne. `montant_ht` est **ignoré** (vérifié en spike : 0 écart
    avec prix × quantité sur toutes les lignes UNITE).
+
+## Amendement (#407) — une troisième nature, le geste commercial
+
+Le geste en euros était une ligne manuelle du brouillon de facture ; le brouillon a disparu. Il
+devient une Refacturation de nature `geste`, saisie à la main : même file, même mise en
+attente, même rassemblement, son propre produit (donc son compte et sa TVA, §5) et sa propre
+section sur la facture. Sa `reference` vient d'une séquence, celle d'electricore restant la clé
+de dédoublonnage du sync.

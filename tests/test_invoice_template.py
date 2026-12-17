@@ -117,7 +117,7 @@ class TestInvoiceTemplate(TransactionCase):
             }
 
         periode = self.env['souscription.periode'].create(periode_data)
-        facture = periode._creer_facture()
+        facture = periode._facturer()
 
         return periode, facture
 

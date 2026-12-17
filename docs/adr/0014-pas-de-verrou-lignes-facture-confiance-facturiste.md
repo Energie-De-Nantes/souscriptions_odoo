@@ -98,3 +98,15 @@ au lieu de reposer sur le seul fait qu'aucun mécanisme ne la touche. « Dérive
 le budget d'erreur humaine de la décision 3 — devient donc une **dérive gouvernée par
 provenance** : bornée dans l'espace (une ligne manuelle, jamais une ligne générée) plutôt que
 seulement dans le temps (jusqu'à l'émission).
+
+## Amendement (#407) — la provenance n'a plus d'objet
+
+La facture d'énergie n'existe plus en brouillon (ADR 0032, amendement #407) : il n'y a plus de
+lignes à recomposer, donc plus rien à distinguer. `souscription_ligne_generee`, ses gardes et le
+readonly du formulaire sont retirés ; `account.move.line` n'est plus étendu du tout, comme le
+voulait la décision 1.
+
+La décision 2 (la Période est la source, la facture sa projection) en sort renforcée : la
+**dérive** de la décision 3 devient nulle, aucune retouche n'étant possible entre les deux. Le
+geste commercial (décision 4) change de maison : en euros, une *Refacturation* de nature
+« geste » ; en jours ou en kWh, une correction de la Période.

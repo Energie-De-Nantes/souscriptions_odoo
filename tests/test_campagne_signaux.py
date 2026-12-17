@@ -2,11 +2,11 @@
 
 Statut de facturation par (souscription, mois de la campagne) — 0 champ
 stocké sur souscription.souscription — et compteurs reste-à-faire dérivés
-sur les étapes pull/créer/émettre (#156 les traitait comme jamais faites ;
+sur les étapes pull/facturer (#156 les traitait comme jamais faites ;
 cette tranche leur donne leur vrai signal, cf. ETAPES_CAMPAGNE).
 
 Les dates utilisées tombent dans la couverture de la grille de prix fixture
-(2024, cf. tests/common.py) : `_creer_facture()` a besoin d'une grille active.
+(2024, cf. tests/common.py) : `_facturer()` a besoin d'une grille active.
 """
 
 from datetime import date
@@ -51,7 +51,7 @@ class TestCampagneSignauxDerives(SouscriptionsTestCase):
         sous.with_context(rsc_automatisme=True).write({'ref_situation_contractuelle': rsc})
         return sous
 
-    # --- Statut par souscription, quatre configurations fixture (AC #157) ---
+    # --- Statut par souscription, trois configurations fixture (AC #157) ---
 
     def test_statut_a_tirer_sans_periode_du_mois(self):
         """Config 1 : aucune période -> à tirer."""
@@ -62,28 +62,10 @@ class TestCampagneSignauxDerives(SouscriptionsTestCase):
         self._periode(self.souscription_base)
         self.assertEqual(self.campagne._statut_facturation(self.souscription_base), 'a_facturer')
 
-    def test_statut_facturee_facture_brouillon(self):
-        """Config 3 : facture existe en brouillon -> facturée."""
-        periode = self._periode(self.souscription_base)
-        periode._creer_facture()
-        self.assertEqual(self.campagne._statut_facturation(self.souscription_base), 'facturee')
-
-    def test_statut_redevient_a_facturer_apres_suppression_du_brouillon(self):
-        """#267 AC : supprimer un brouillon ne laisse aucun gel résiduel — le
-        statut de facturation, dérivé à zéro champ, retombe tout seul à
-        « à facturer » (`periode.facture_id` recalculé)."""
-        periode = self._periode(self.souscription_base)
-        facture = periode._creer_facture()
-        self.assertEqual(self.campagne._statut_facturation(self.souscription_base), 'facturee')
-
-        facture.unlink()
-
-        self.assertEqual(self.campagne._statut_facturation(self.souscription_base), 'a_facturer')
-
     def test_statut_emise_facture_postee(self):
-        """Config 4 : facture postée -> émise."""
+        """Config 3 : facture -> émise."""
         periode = self._periode(self.souscription_base)
-        periode._creer_facture().action_post()
+        periode._facturer()
         self.assertEqual(self.campagne._statut_facturation(self.souscription_base), 'emise')
 
     def test_statut_ignore_les_periodes_dun_autre_mois(self):
@@ -108,90 +90,38 @@ class TestCampagneSignauxDerives(SouscriptionsTestCase):
         self.assertEqual(self._etape('pull_meta_periodes').nb_reste_a_faire, 0)
         self.assertTrue(self._etape('pull_meta_periodes').fait)
 
-    def test_creer_factures_reste_a_faire_compte_tout_ce_qui_nest_pas_facture(self):
-        """Reste-à-faire cumulatif amont : toute souscription pas encore
-        facturée compte — celle « à facturer » ET celle encore « à tirer »
-        (sinon « créer » lirait « fait » avant que tout soit tiré)."""
-        self._periode(self.souscription_base)  # à facturer
-        # souscription_hphc reste sans période -> à tirer : compte aussi.
-        self.campagne.etape_ids.invalidate_recordset()
-
-        self.assertEqual(self._etape('creer_factures').nb_reste_a_faire, 2)
-        self.assertFalse(self._etape('creer_factures').fait)
-
-    def test_emettre_factures_reste_a_faire_compte_brouillons(self):
-        p1 = self._periode(self.souscription_base)
-        p2 = self._periode(self.souscription_hphc)
-        p1._creer_facture()
-        p2._creer_facture()
-        self.campagne.etape_ids.invalidate_recordset()
-
-        self.assertEqual(self._etape('emettre_factures').nb_reste_a_faire, 2)
-        self.assertFalse(self._etape('emettre_factures').fait)
-
-    def test_emettre_factures_fait_quand_toutes_postees(self):
-        p1 = self._periode(self.souscription_base)
-        p2 = self._periode(self.souscription_hphc)
-        p1._creer_facture().action_post()
-        p2._creer_facture().action_post()
-        self.campagne.etape_ids.invalidate_recordset()
-
-        self.assertEqual(self._etape('emettre_factures').nb_reste_a_faire, 0)
-        self.assertTrue(self._etape('emettre_factures').fait)
-
-    # --- Envoyer factures (#314) : reste-à-faire dérivé d'`is_move_sent`,
-    # champ NATIF d'account.move — zéro champ ajouté. Brouillons et
-    # régularisations hors portée par construction (`_factures_du_mois`). ---
-
-    def test_envoyer_factures_reste_a_faire_compte_les_postees_non_envoyees(self):
-        p1 = self._periode(self.souscription_base)
-        p2 = self._periode(self.souscription_hphc)
-        f1 = p1._creer_facture()
-        f1.action_post()
-        p2._creer_facture()  # reste en brouillon : hors portée de l'envoi
-        self.campagne.etape_ids.invalidate_recordset()
-
-        self.assertEqual(self._etape('envoyer_factures').nb_reste_a_faire, 1)
-        self.assertEqual(self.campagne._factures_a_envoyer_du_mois(), f1)
-        self.assertFalse(self._etape('envoyer_factures').fait)
-
-    def test_envoyer_factures_reste_a_faire_decroit_quand_is_move_sent_passe(self):
-        """AC : le reste-à-faire décroît quand `is_move_sent` passe — aucun
-        appel à la machinerie d'envoi n'est nécessaire pour le prouver, le
-        signal est le champ natif lui-même."""
-        p1 = self._periode(self.souscription_base)
-        p2 = self._periode(self.souscription_hphc)
-        f1 = p1._creer_facture()
-        f2 = p2._creer_facture()
-        f1.action_post()
-        f2.action_post()
-        self.campagne.etape_ids.invalidate_recordset()
-        self.assertEqual(self._etape('envoyer_factures').nb_reste_a_faire, 2)
-
-        f1.is_move_sent = True
-        self.campagne.etape_ids.invalidate_recordset()
-
-        self.assertEqual(self._etape('envoyer_factures').nb_reste_a_faire, 1)
-        self.assertFalse(self._etape('envoyer_factures').fait)
-
-    def test_envoyer_factures_fait_quand_toutes_envoyees(self):
-        p1 = self._periode(self.souscription_base)
-        f1 = p1._creer_facture()
-        f1.action_post()
-        f1.is_move_sent = True
-        self.campagne.etape_ids.invalidate_recordset()
-
-        self.assertEqual(self._etape('envoyer_factures').nb_reste_a_faire, 0)
-        self.assertTrue(self._etape('envoyer_factures').fait)
-
-    def test_envoyer_factures_exclut_les_brouillons(self):
+    def test_facturer_reste_a_faire_compte_tout_ce_qui_nest_pas_emis(self):
+        """Reste-à-faire cumulatif amont : celle « à facturer » ET celle encore
+        « à tirer » (sinon l'étape lirait « fait » avant que tout soit tiré)."""
         periode = self._periode(self.souscription_base)
-        periode._creer_facture()  # reste en brouillon
         self.campagne.etape_ids.invalidate_recordset()
+        self.assertEqual(self._etape('facturer').nb_reste_a_faire, 2)
 
-        self.assertEqual(self.campagne._factures_a_envoyer_du_mois(), self.env['account.move'])
+        periode._facturer()
+        self._periode(self.souscription_hphc)._facturer()
+        self.campagne.etape_ids.invalidate_recordset()
+        self.assertEqual(self._etape('facturer').nb_reste_a_faire, 0)
+        self.assertTrue(self._etape('facturer').fait)
 
-    def test_envoyer_factures_exclut_les_regularisations(self):
+    def test_a_envoyer_suit_is_move_sent_sans_retenir_letape(self):
+        """Une facture émise mais pas partie se voit dans la tuile « À envoyer » ;
+        elle ne rouvre pas l'étape, donc ne retient pas les prélèvements. Une
+        facture d'avant le module n'est jamais à envoyer."""
+        f1 = self._periode(self.souscription_base)._facturer()
+        f2 = self._periode(self.souscription_hphc)._facturer()
+        self.campagne.invalidate_recordset()
+        self.assertEqual(self.campagne._factures_a_envoyer(), f1 | f2)
+        self.assertTrue(self._etape('facturer').fait)
+
+        f1.is_move_sent = True
+        self.campagne.invalidate_recordset()
+        self.assertEqual(self.campagne.nb_a_envoyer, 1)
+        self.assertEqual(self.campagne.action_drill_down_a_envoyer()['domain'], [('id', 'in', f2.ids)])
+
+        f2.origine_legacy = True
+        self.assertFalse(self.campagne._factures_a_envoyer())
+
+    def test_a_envoyer_exclut_les_regularisations(self):
         """AC : une facture de régularisation n'est jamais dans la portée —
         elle ne porte pas `periode_id` (`_factures_du_mois` ne la rassemble
         donc jamais), sans cas particulier à écrire."""
@@ -211,11 +141,10 @@ class TestCampagneSignauxDerives(SouscriptionsTestCase):
                 'detail': 'Janvier 2024 : +50.00 kWh',
             }
         )
-        facture_regul = regularisation._creer_facture()
-        facture_regul.action_post()
+        facture_regul = regularisation._facturer()
         self.campagne.etape_ids.invalidate_recordset()
 
-        self.assertNotIn(facture_regul, self.campagne._factures_a_envoyer_du_mois())
+        self.assertNotIn(facture_regul, self.campagne._factures_a_envoyer())
         self.assertNotIn(facture_regul, self.campagne._factures_du_mois())
 
     # --- Périmètre de campagne (#175, CONTEXT.md) : recouvrement de
@@ -284,53 +213,15 @@ class TestCampagneSignauxDerives(SouscriptionsTestCase):
         action = self._etape('pull_meta_periodes').action_drill_down()
         self.assertEqual(action['domain'][0][2], [self.souscription_hphc.id])
 
-    def test_drill_down_creer_factures_ouvre_les_factures_du_mois_groupees_par_etat(self):
-        """#282 : « Créer factures » n'ouvre plus le reste-à-faire
-        souscriptions mais les factures du mois (account.move), groupées par
-        statut — brouillon (reste à émettre) vs comptabilisé (émis) d'un
-        coup d'œil."""
-        p1 = self._periode(self.souscription_base)
-        p2 = self._periode(self.souscription_hphc)
-        p1._creer_facture()
-        p2._creer_facture().action_post()
+    def test_drill_down_facturer_ouvre_les_factures_du_mois(self):
+        """#282 : « Voir » ouvre les factures du mois, pas les souscriptions."""
+        factures = self._periode(self.souscription_base)._facturer() | self._periode(self.souscription_hphc)._facturer()
         self.campagne.invalidate_recordset()
 
-        action = self._etape('creer_factures').action_drill_down()
+        action = self._etape('facturer').action_drill_down()
 
         self.assertEqual(action['res_model'], 'account.move')
-        self.assertEqual(set(action['domain'][0][2]), set(self.campagne._factures_du_mois().ids))
-        group_by = action['context'].get('group_by')
-        self.assertIn('state', [group_by] if isinstance(group_by, str) else group_by)
-
-    def test_drill_down_emettre_factures_meme_action_que_creer_factures(self):
-        """#282 : les deux étapes partagent la même action de drill-down."""
-        p1 = self._periode(self.souscription_base)
-        p1._creer_facture()
-        self.campagne.invalidate_recordset()
-
-        action = self._etape('emettre_factures').action_drill_down()
-
-        self.assertEqual(action['res_model'], 'account.move')
-        self.assertEqual(set(action['domain'][0][2]), set(self.campagne._factures_du_mois().ids))
-        group_by = action['context'].get('group_by')
-        self.assertIn('state', [group_by] if isinstance(group_by, str) else group_by)
-
-    def test_drill_down_gestes_commerciaux_ouvre_les_factures_du_mois_groupees_par_etat(self):
-        """#287 : la porte « Gestes commerciaux » ouvre le même drill-down que
-        Créer/Émettre — c'est sur ces brouillons du mois que la facturiste
-        pose la ligne € manuelle avant que l'émission ne les gèle (ADR 0032)."""
-        p1 = self._periode(self.souscription_base)
-        p2 = self._periode(self.souscription_hphc)
-        p1._creer_facture()
-        p2._creer_facture().action_post()
-        self.campagne.invalidate_recordset()
-
-        action = self._etape('gestes_commerciaux').action_drill_down()
-
-        self.assertEqual(action['res_model'], 'account.move')
-        self.assertEqual(set(action['domain'][0][2]), set(self.campagne._factures_du_mois().ids))
-        group_by = action['context'].get('group_by')
-        self.assertIn('state', [group_by] if isinstance(group_by, str) else group_by)
+        self.assertEqual(set(action['domain'][0][2]), set(factures.ids))
 
     def test_drill_down_verif_periodes_ouvre_les_periodes_mensuelles_du_mois(self):
         """#336 : la porte « Vérif périodes » ouvre les périodes du modèle
@@ -362,16 +253,13 @@ class TestCampagneSignauxDerives(SouscriptionsTestCase):
         self.assertEqual(action['res_model'], 'souscription.refacturation')
         self.assertEqual(action.get('id'), attendue.id)
 
-    # --- Décompte factures créées / émises du mois (AC) ---
+    # --- Décompte des factures émises du mois (AC) ---
 
-    def test_compte_factures_creees_et_emises_du_mois(self):
-        p1 = self._periode(self.souscription_base)
-        p2 = self._periode(self.souscription_hphc)
-        p1._creer_facture().action_post()
-        p2._creer_facture()
+    def test_compte_factures_emises_du_mois(self):
+        self._periode(self.souscription_base)._facturer()
+        self._periode(self.souscription_hphc)
         self.campagne.invalidate_recordset()
 
-        self.assertEqual(self.campagne.nb_factures_creees, 2)
         self.assertEqual(self.campagne.nb_factures_emises, 1)
 
     def test_aucun_nouveau_champ_stocke_sur_souscription(self):

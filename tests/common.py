@@ -393,8 +393,15 @@ class SouscriptionsTestMixin:
         if periode is None:
             periode = self.create_test_periode(souscription, **periode_kwargs)
 
-        facture = periode._creer_facture()
+        facture = periode._facturer()
         return periode, facture
+
+    def facturer(self, souscriptions, mois=date(2099, 1, 1)):
+        """Facture tout ce qui attend sur ces contrats ; un échec fait échouer le
+        test au lieu de rejoindre la pile en silence."""
+        for souscription in souscriptions:
+            souscription._facturer(mois)
+            self.assertFalse(any(souscription.periode_ids.mapped('echec_facturation')))
 
     def assert_invoice_structure(self, facture):
         """

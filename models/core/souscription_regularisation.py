@@ -10,19 +10,12 @@ class SouscriptionRegularisation(models.Model):
     En-tête par Souscription : dates couvertes **informatives** (dérivées des
     lignes, jamais une fenêtre stockée — les candidats se sélectionnent par
     l'écart et le verdict, ADR 0030 décision 4) + lignes **typées** (une par
-    grille × cadran). `_recalculer()` (re)construit les lignes, à volonté —
-    mais refuse dès qu'une Facture ÉMISE existe (``facture_id.state ==
-    'posted'``, tranche 5 #237, condition dérivée amendée tranche 3 #267) :
-    l'« état facturée » dérivé du lien ne verrouille plus à lui seul le
-    recalcul — pendant la fenêtre brouillon, recalculer reconstruit les
-    lignes ET recompose le brouillon lié (``action_recalculer``, #267) ;
-    c'est l'ÉMISSION, pas l'existence de la Facture, qui fige, faute de quoi
-    la Facture divergerait silencieusement des lignes qui l'ont projetée.
+    grille × cadran). `_recalculer()` (re)construit les lignes, à volonté, tant
+    que la Régularisation n'est pas facturée : la Facture est la projection de ces
+    lignes, elle divergerait sinon en silence.
 
-    Le tampon (tranche 6, #238) ne se déclenche jamais ici : `_recalculer()`
-    et `_creer_facture()` ne font que figer le split par (ligne, Période) —
-    `_solder_provisions()`, appelée par `account.move._post()` à l'émission,
-    consomme ce gel sans jamais recalculer l'écart.
+    Le tampon (`_solder_provisions`) ne se déclenche qu'à l'émission : il consomme
+    le split par (ligne, Période) figé par `_recalculer()`, sans recalculer l'écart.
     """
 
     _name = 'souscription.regularisation'
@@ -102,7 +95,7 @@ class SouscriptionRegularisation(models.Model):
     def _compute_facture_id(self):
         for regul in self:
             factures = regul.move_ids.filtered(lambda m: m.move_type in ('out_invoice', 'out_refund'))
-            regul.facture_id = factures[:1]
+            regul.facture_id = factures.sorted('id')[:1]
 
     @api.depends('facture_id')
     def _compute_etat(self):
@@ -110,24 +103,14 @@ class SouscriptionRegularisation(models.Model):
             regul.etat = 'facturee' if regul.facture_id else 'brouillon'
 
     def action_recalculer(self):
-        """Bouton « Recalculer » du formulaire brouillon. Régénération au fil
-        de l'eau (#267, point d'entrée (d)) : si un brouillon de Facture est
-        déjà lié (``_recalculer`` l'autorise tant qu'il n'est pas ÉMIS), ses
-        lignes générées sont recomposées juste après — le·la facturiste voit
-        immédiatement l'effet du recalcul sur le document, sans devoir
-        rouvrir la Facture.
-
-        Point d'entrée (d) : carte complète des 5 points d'entrée dans la
-        bannière « Régénération au fil de l'eau » de `account_move.py`."""
+        """Bouton « Recalculer » du formulaire."""
         self.ensure_one()
         self._recalculer()
-        if self.facture_id.state == 'draft':
-            self.facture_id._recomposer_lignes_generees()
 
     # === Calcul des candidats (ADR 0030 décision 4) ===
     #
-    # Candidats : mois FACTURÉS (facture_id ou facture_legacy_ref, même
-    # convention que `creer_factures`) à écart non nul, dont le mesuré est
+    # Candidats : mois FACTURÉS (facture_id ou facture_legacy_ref, le
+    # verrou de la Période) à écart non nul, dont le mesuré est
     # connu (verdict réelle/estimée), non soldés en legacy
     # (`legacy_regularisee`, PRD #207/#208) et de compteur communicant. Aucune
     # fenêtre stockée : chaque appel repart de zéro sur TOUTES les Périodes
@@ -139,19 +122,11 @@ class SouscriptionRegularisation(models.Model):
         lignes existantes puis reconstruit entièrement (idempotent à données
         constantes, AC #236).
 
-        Refuse dès qu'une Facture ÉMISE existe (``facture_id.state ==
-        'posted'``, tranche 5 #237, condition dérivée amendée tranche 3
-        #267) : une Régularisation ÉMISE est verrouillée, au même titre
-        qu'une Période émise (#14/#267, ADR 0032) — recalculer romprait
-        silencieusement le lien entre les lignes projetées et le document
-        légal déjà émis. Pendant la fenêtre brouillon (Facture pas encore
-        postée), recalculer reste autorisé — ``action_recalculer`` recompose
-        alors le brouillon lié pour que la Facture reflète le nouveau calcul.
-        Pour corriger après émission : un avoir ou une nouvelle
-        Régularisation.
+        Refuse une fois la Régularisation facturée, au même titre qu'une Période :
+        corriger ensuite passe par un avoir ou une nouvelle Régularisation.
         """
         self.ensure_one()
-        if self.facture_id.state == 'posted':
+        if self.facture_id:
             raise UserError(
                 f'{self.souscription_id.name} : régularisation émise, recalcul interdit. '
                 'Corrigez par un avoir ou par une nouvelle régularisation.'
@@ -304,17 +279,13 @@ class SouscriptionRegularisation(models.Model):
     # (out_refund) — jamais un document à total négatif posté : les quantités
     # sont alors inversées pour que le total du document reste positif (le
     # signe individuel de chaque ligne peut rester négatif, seul le total
-    # compte). Créée en brouillon ; le chèque énergie validé est imputé à
-    # l'ÉMISSION par la mécanique partagée avec la mensuelle
-    # (`souscription.cheque_energie.imputer()`, appelée depuis
-    # `account.move._post()`, #172, tranche 1 du PRD #264, #265 ; rapatriée
-    # sur le modèle chèque par #255).
+    # compte). Créée et émise d'un seul geste (`_facturer`, #407).
 
-    def action_creer_facture(self):
-        """Bouton « Facturer » du formulaire brouillon : projette les lignes
-        vers une Facture (ou un avoir) et ouvre le document créé."""
+    def action_facturer(self):
+        """Bouton « Facturer » du formulaire : émet la Facture (ou l'avoir), la
+        met en file d'envoi et l'ouvre."""
         self.ensure_one()
-        facture = self._creer_facture()
+        facture = self._facturer()
         return {
             'type': 'ir.actions.act_window',
             'name': 'Facture de régularisation',
@@ -334,14 +305,7 @@ class SouscriptionRegularisation(models.Model):
         #237) : les quantités sont inversées pour que le total du document
         reste positif — le signe d'une ligne individuelle peut rester négatif
         (deux grilles/cadrans peuvent varier en sens opposé), seul le total
-        compte. `ligne_ids` est verrouillé dès qu'une Facture existe
-        (`_recalculer`), donc `montant_total` — et le signe qui en dérive —
-        reste stable d'un appel à l'autre (création, re-génération à
-        l'émission, #266).
-
-        Chaque ligne porte `souscription_ligne_generee = True` (#266, ADR
-        0014 amendé) : posé ici, une fois pour toutes, comme
-        `souscription.periode._composer_lignes`."""
+        compte."""
         self.ensure_one()
         avoir = self.montant_total < 0.0
         signe = -1.0 if avoir else 1.0
@@ -366,17 +330,12 @@ class SouscriptionRegularisation(models.Model):
                 if mois_ligne:
                     lignes_vals.append((0, 0, {'display_type': 'line_note', 'name': mois_ligne}))
 
-        return [(cmd, id_, dict(vals, souscription_ligne_generee=True)) for cmd, id_, vals in lignes_vals]
+        return lignes_vals
 
-    def _creer_facture(self):
-        """Crée, en **brouillon**, la Facture (ou l'avoir) de cette
-        Régularisation — projection de `ligne_ids` (`_composer_lignes`).
-        Refuse dès qu'une Facture existe (une seule par Régularisation) —
-        garde distincte du verrou de `_recalculer`, qui ne bloque, lui, qu'à
-        l'ÉMISSION (#267) ;
-        refuse aussi une Régularisation sans ligne (rien à facturer). Ne poste
-        jamais le move : l'émission (geste distinct) impute le chèque énergie
-        et déclenche le tampon (`_solder_provisions`, via `account.move._post`)."""
+    def _facturer(self):
+        """Émet la Facture (ou l'avoir) de cette Régularisation, projection de
+        `ligne_ids`, par le même chemin que la mensuelle (#407). Une seule facture
+        par Régularisation, et jamais sans ligne."""
         self.ensure_one()
         if self.facture_id:
             raise UserError(f'{self.souscription_id.name} : régularisation déjà facturée.')
@@ -386,7 +345,7 @@ class SouscriptionRegularisation(models.Model):
             )
 
         avoir = self.montant_total < 0.0
-        return self.env['account.move'].create(
+        return self.env['account.move']._emettre_facture_energie(
             {
                 'move_type': 'out_refund' if avoir else 'out_invoice',
                 'partner_id': self.souscription_id.partner_id.id,
@@ -401,11 +360,12 @@ class SouscriptionRegularisation(models.Model):
     # Invariant gravé : la provision n'évolue que par l'émission d'une facture
     # qui la porte (création pour le lissé, tampon de facturation pour le
     # non-lissé — #234 — tampon d'émission pour la régul, ici). Appelée par
-    # `account.move._post()` — jamais au brouillon — quand une facture portant
-    # `regularisation_id` vient d'être postée. Ne recalcule RIEN : consomme le
-    # split (ligne, Période) → écart gelé par `_recalculer()`/`_creer_facture()`
-    # (`ecart_periode_ids`), donc exactement ce que LA FACTURE a facturé, même
-    # si le mesuré a bougé depuis (mesuré vivant, ADR 0030 décision 1).
+    # `account.move._emettre_facture_energie()`, une seule fois par facture : une
+    # facture de régularisation émise ne repasse jamais en brouillon
+    # (`account.move._check_draftable`). Ne recalcule RIEN : consomme le split
+    # (ligne, Période) → écart gelé par `_recalculer()` (`ecart_periode_ids`),
+    # donc exactement ce que LA FACTURE a facturé, même si le mesuré a bougé
+    # depuis (mesuré vivant, ADR 0030 décision 1).
 
     def _solder_provisions(self):
         """Tamponne `provision_<cadran>_kwh += écart figé` sur chaque Période
@@ -418,20 +378,7 @@ class SouscriptionRegularisation(models.Model):
 
         Contourne le verrou de facturation (#14) via le contexte
         `regularisation_tampon` — seul canal qui réécrit la provision d'une
-        Période déjà émise (cf. `souscription.periode.write`).
-
-        Note (PR #259, décision en attente) : re-poster le même move (post ->
-        button_draft -> re-post) rejoue ce tampon et double-buffer les
-        provisions — problème connu, pas résolu ici. `_marquer_regularisee_si_cloture`
-        ci-dessous reste dans ce même chemin gardé (appelé uniquement depuis
-        `account.move._post()` sur les moves qui viennent d'être postés,
-        jamais un second effet non idempotent ajouté) : poser un booléen à
-        `True` deux fois est un non-événement, donc un re-post n'aggrave rien
-        de ce côté-là.
-
-        Producteur de la clé de contexte `regularisation_tampon` : carte
-        complète dans la bannière « Régénération au fil de l'eau » de
-        `account_move.py`."""
+        Période déjà émise (cf. `souscription.periode.write`)."""
         self.ensure_one()
         for ligne in self.ligne_ids:
             champ = f'provision_{ligne.cadran}_kwh'
@@ -457,10 +404,7 @@ class SouscriptionRegularisation(models.Model):
         encore en service, ou clôture pas encore couverte par CE
         recalcul) : seule celle qui couvre effectivement la Période de
         clôture déclenche le marquage — une régularisation antérieure sur une
-        souscription qui sortira plus tard ne doit rien marquer.
-
-        Idempotent par construction (poser `True` deux fois est un
-        non-événement) — cf. la note sur le re-post dans `_solder_provisions`."""
+        souscription qui sortira plus tard ne doit rien marquer."""
         self.ensure_one()
         souscription = self.souscription_id
         periode_cloture = souscription._periode_cloture()

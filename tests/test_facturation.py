@@ -1,5 +1,6 @@
 from datetime import date
 
+from odoo.exceptions import UserError
 from odoo.tests.common import TransactionCase, tagged
 
 from .common import ABO_ANNUEL_STD, build_grille_lignes
@@ -70,8 +71,8 @@ class TestFacturation(TransactionCase):
         self.assertEqual(periode_31.jours, 31)
         self.assertEqual(periode_28.jours, 28)
 
-        facture_31 = periode_31._creer_facture()
-        facture_28 = periode_28._creer_facture()
+        facture_31 = periode_31._facturer()
+        facture_28 = periode_28._facturer()
 
         abo_31 = facture_31.invoice_line_ids.filtered(lambda l: l.product_id and 'Abonnement' in l.product_id.name)
         abo_28 = facture_28.invoice_line_ids.filtered(lambda l: l.product_id and 'Abonnement' in l.product_id.name)
@@ -140,7 +141,7 @@ class TestFacturation(TransactionCase):
         )
 
         # Générer la facture
-        facture = periode._creer_facture()
+        facture = periode._facturer()
 
         # Vérifications
         self.assertTrue(facture.is_facture_energie)
@@ -199,7 +200,7 @@ class TestFacturation(TransactionCase):
 
         # Générer facture
         try:
-            facture_hphc = periode_hphc._creer_facture()
+            facture_hphc = periode_hphc._facturer()
         except Exception as e:
             print(f'DEBUG: Exception during HP/HC invoicing: {e}')
             raise
@@ -238,7 +239,7 @@ class TestFacturation(TransactionCase):
             }
         )
 
-        facture = periode._creer_facture()
+        facture = periode._facturer()
 
         # Vérifier que les montants TURPE apparaissent dans les notes
         notes = facture.invoice_line_ids.filtered(lambda l: l.display_type == 'line_note')
@@ -268,15 +269,10 @@ class TestFacturation(TransactionCase):
             }
         )
 
-        # Première facturation
-        facture1 = periode._creer_facture()
-        self.assertTrue(facture1)
-
-        # Pour l'instant, pas de contrôle d'anti-doublonnage implémenté
-        # On supprime ce test ou on l'adapte selon l'implémentation réelle
-        # Tentative de refacturation (devrait passer pour l'instant)
-        facture2 = periode._creer_facture()
-        self.assertTrue(facture2)  # Test que ça ne plante pas
+        facture = periode._facturer()
+        with self.assertRaises(UserError):
+            periode._facturer()
+        self.assertEqual(periode.move_ids, facture)
 
     def test_filename_facture_energie(self):
         """Test du nom de fichier personnalisé pour factures d'énergie"""
@@ -289,7 +285,7 @@ class TestFacturation(TransactionCase):
             }
         )
 
-        facture = periode._creer_facture()
+        facture = periode._facturer()
         filename = facture._get_report_base_filename()
 
         # Vérifier le format du nom de fichier
@@ -317,7 +313,7 @@ class TestFacturation(TransactionCase):
             }
         )
 
-        facture_energie = periode._creer_facture()
+        facture_energie = periode._facturer()
 
         # Vérifier les champs computed
         self.assertTrue(facture_energie.is_facture_energie)

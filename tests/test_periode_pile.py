@@ -48,14 +48,14 @@ class TestPeriodePile(SouscriptionsTestCase):
         self.assertTrue(periode.a_la_main_depuis)
         self.assertIn('index', periode.consigne)
         with self.assertRaises(UserError):
-            periode._creer_facture()
+            periode._facturer()
 
     def test_incalculable_lisse_passe_sur_sa_provision(self):
         periode = self._periode(
             self.souscription_hphc, qualite='incalculable', provision_hp_kwh=150.0, provision_hc_kwh=100.0
         )
         self.assertFalse(periode.a_la_main)
-        self.assertTrue(periode._creer_facture())
+        self.assertTrue(periode._facturer())
 
     def test_lisse_sans_provision(self):
         periode = self._periode(self.souscription_hphc, qualite='réelle', provision_hp_kwh=0.0, provision_hc_kwh=0.0)
@@ -100,7 +100,7 @@ class TestPeriodePile(SouscriptionsTestCase):
         self.assertEqual(periode.verifie_par_id, self.env.user)
         self.assertEqual(periode.raison, 'incalculable', 'la raison reste lisible après signature')
         self.assertIn('Estimé sur décembre', self.souscription_base.message_ids[0].body)
-        facture = periode._creer_facture()
+        facture = periode._facturer()
         energie = facture.invoice_line_ids.filtered(lambda l: l.name == 'Énergie Base')
         self.assertEqual(energie.quantity, 250.0)
 
@@ -119,24 +119,22 @@ class TestPeriodePile(SouscriptionsTestCase):
 
     # --- Facturation : ne bloque personne, aucun chemin ne contourne ---
 
-    def test_creer_factures_laisse_la_pile_et_facture_le_reste(self):
+    def test_facturer_laisse_la_pile_et_facture_le_reste(self):
         bloquee = self._periode(qualite='incalculable')
         prete = self._periode(self.souscription_hphc, qualite='réelle', provision_hp_kwh=150.0, provision_hc_kwh=100.0)
-        (self.souscription_base | self.souscription_hphc).creer_factures()
+        self.facturer(self.souscription_base | self.souscription_hphc)
         self.assertFalse(bloquee.facture_id)
         self.assertTrue(prete.facture_id)
 
-    def test_brouillon_dont_la_periode_entre_dans_la_pile_ne_s_emet_pas(self):
-        periode = self._periode(qualite='réelle', energie_base_kwh=280.0)
-        facture = periode._creer_facture()
-        periode.pdl_enedis = '14999999999999'
+    def test_aucun_chemin_ne_facture_une_periode_de_la_pile(self):
+        periode = self._periode(qualite='incalculable')
         with self.assertRaises(UserError):
-            facture.action_post()
-        self.assertEqual(facture.state, 'draft')
+            periode._facturer()
+        self.assertFalse(periode.move_ids)
 
     def test_periode_emise_hors_de_la_pile(self):
         periode = self._periode(qualite='réelle', energie_base_kwh=280.0)
-        periode._creer_facture().action_post()
+        periode._facturer()
         periode.qualite = 'incalculable'
         self.assertFalse(periode.a_la_main)
 
@@ -148,13 +146,11 @@ class TestPeriodePile(SouscriptionsTestCase):
         self._periode(qualite='incalculable')
         prete = self._periode(self.souscription_hphc, qualite='réelle', provision_hp_kwh=150.0, provision_hc_kwh=100.0)
         campagne = self.env['souscription.campagne.facturation'].create({'mois': date(2024, 1, 1)})
-        self.assertEqual(campagne._reste_a_faire('creer_factures') & souscriptions, self.souscription_hphc)
-        self.souscription_hphc.creer_factures()
-        self.assertFalse(
-            campagne._reste_a_faire('creer_factures') & souscriptions, '« Émettre » n’attend plus personne'
-        )
-        prete.facture_id.action_post()
-        self.assertFalse(campagne._reste_a_faire('emettre_factures') & souscriptions)
+        self.assertEqual(campagne._reste_a_faire('facturer') & souscriptions, self.souscription_hphc)
+        self.assertEqual(campagne._souscriptions_a_facturer() & souscriptions, self.souscription_hphc)
+        self.facturer(self.souscription_hphc)
+        self.assertTrue(prete.facture_id)
+        self.assertFalse(campagne._reste_a_faire('facturer') & souscriptions)
         self.assertIn(self.souscription_base, campagne._souscriptions_par_bucket()['a_la_main'])
 
     # --- Pull : une Période par contrat ---

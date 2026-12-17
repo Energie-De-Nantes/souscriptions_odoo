@@ -72,7 +72,6 @@ class TestResoudreJournalEncaissement(SouscriptionsTestCase):
     def _facture_avec_mode(self, mode_paiement, **periode_kwargs):
         self.souscription_base.mode_paiement = mode_paiement
         periode, facture = self.create_test_invoice(self.souscription_base, **periode_kwargs)
-        facture.action_post()
         return facture
 
     # -- monnaie_locale --
@@ -154,7 +153,6 @@ class TestActionEncaisser(SouscriptionsTestCase):
     def _facture_avec_mode(self, mode_paiement, **periode_kwargs):
         self.souscription_base.mode_paiement = mode_paiement
         periode, facture = self.create_test_invoice(self.souscription_base, **periode_kwargs)
-        facture.action_post()
         return facture
 
     def _dans_la_vue(self, facture):
@@ -206,7 +204,7 @@ class TestActionEncaisser(SouscriptionsTestCase):
 
     def test_paiement_nait_seulement_au_clic_jamais_a_lemission(self):
         """AC : le paiement n'existe qu'après le clic — l'émission seule
-        (action_post) ne crée ni ne réconcilie rien."""
+        ne crée ni ne réconcilie rien."""
         journal = self.env['account.journal'].create(
             {'name': 'Caisse Test', 'code': 'CAISS', 'type': 'cash', 'company_id': self.env.company.id}
         )

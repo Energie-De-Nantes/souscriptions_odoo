@@ -29,9 +29,9 @@ class TestCampagneEtapeBloqueePar(SouscriptionsTestCase):
     def test_etape_bloquee_affiche_les_libelles_des_prerequis_non_faits(self):
         """AC #344 : « Bloquée par : X » — les libellés, pas le badge muet."""
         campagne = self._campagne()
-        creer_factures = self._etape(campagne, 'creer_factures')
-        self.assertEqual(creer_factures.etat_prerequis, 'bloquee')
-        self.assertEqual(creer_factures.bloquee_par, 'Vérif périodes, Vérif refacturations')
+        facturer = self._etape(campagne, 'facturer')
+        self.assertEqual(facturer.etat_prerequis, 'bloquee')
+        self.assertEqual(facturer.bloquee_par, 'Vérif périodes, Vérif refacturations, Mot du mois')
 
     def test_etape_prete_naffiche_rien(self):
         campagne = self._campagne()
@@ -51,11 +51,11 @@ class TestCampagneEtapeBloqueePar(SouscriptionsTestCase):
         prérequis manquant, il ne fige pas la liste initiale."""
         campagne = self._campagne()
         verif_periodes = self._etape(campagne, 'verif_periodes')
-        creer_factures = self._etape(campagne, 'creer_factures')
+        facturer = self._etape(campagne, 'facturer')
         verif_periodes.write({'valide': True})
         campagne.etape_ids.invalidate_recordset()
-        self.assertEqual(creer_factures.etat_prerequis, 'bloquee')
-        self.assertEqual(creer_factures.bloquee_par, 'Vérif refacturations')
+        self.assertEqual(facturer.etat_prerequis, 'bloquee')
+        self.assertEqual(facturer.bloquee_par, 'Vérif refacturations, Mot du mois')
 
 
 @tagged('souscriptions', 'souscriptions_campagne', 'post_install', '-at_install')

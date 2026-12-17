@@ -55,8 +55,7 @@ class TestLegacyRegulariseePosableAuCreate(SouscriptionsTestCase):
         qu'un champ facturable comme `provision_base_kwh` lève une
         UserError dans les mêmes conditions (contrôle négatif)."""
         periode = self.create_test_periode(self.souscription_base, provision_base_kwh=100.0)
-        facture = periode._creer_facture()
-        facture.action_post()
+        periode._facturer()
         self.assertTrue(periode._est_facturee_emise())
 
         periode.write({'legacy_regularisee': True})

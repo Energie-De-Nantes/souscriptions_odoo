@@ -96,7 +96,7 @@ class TestGetMailTemplateFactureEnergie(SouscriptionsTestCase):
                 'detail': 'Janvier 2024 : -50.00 kWh',
             }
         )
-        avoir = regularisation._creer_facture()
+        avoir = regularisation._facturer()
         self.assertEqual(avoir.move_type, 'out_refund')
 
         template = avoir._get_mail_template()
@@ -140,7 +140,7 @@ class TestGetMailTemplateFactureEnergie(SouscriptionsTestCase):
                 'detail': 'Janvier 2024 : 50.00 kWh',
             }
         )
-        facture = regularisation._creer_facture()
+        facture = regularisation._facturer()
         self.assertFalse(facture.periode_id)
 
         self.assertFalse(facture.lettre_du_mois)

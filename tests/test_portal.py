@@ -56,16 +56,12 @@ class PortalTestCase(SouscriptionsTestMixin, HttpCase):
                 'turpe_variable': 14.20,
             }
         )
-        cls.facture_jan = cls.periode_jan._creer_facture()
-        cls.facture_feb = cls.periode_feb._creer_facture()
-        (cls.facture_jan | cls.facture_feb).action_post()
+        cls.facture_jan = cls.periode_jan._facturer()
+        cls.facture_feb = cls.periode_feb._facturer()
 
     @classmethod
     def _facture_postee_simple(cls, souscription, periode, invoice_date):
-        """Facture postée minimale. Depuis #266, l'émission recompose les
-        lignes générées depuis la Période : une grille de prix doit couvrir
-        `periode.date_fin` (la ligne bâtie ici, non flaguée, survit en
-        manuelle)."""
+        """Facture postée minimale, sans passer par la grille de prix."""
         produit = cls.env.ref('souscriptions_odoo.souscriptions_product_energie_base')
         move = cls.env['account.move'].create(
             {
@@ -158,9 +154,9 @@ class PortalTestCase(SouscriptionsTestMixin, HttpCase):
         self.assertIn(self.facture_jan.name, response.text)
         self.assertIn(self.facture_feb.name, response.text)
 
-    def test_seules_periodes_facture_postee_visibles(self):
-        """Une période dont la facture est en brouillon n'apparaît pas."""
-        periode_draft = self.env['souscription.periode'].create(
+    def test_seules_periodes_facturees_visibles(self):
+        """Une période pas encore facturée n'apparaît pas."""
+        self.env['souscription.periode'].create(
             {
                 'souscription_id': self.souscription_base.id,
                 'date_debut': date(2024, 3, 1),
@@ -170,16 +166,11 @@ class PortalTestCase(SouscriptionsTestMixin, HttpCase):
                 'turpe_variable': 1.0,
             }
         )
-        facture_draft = periode_draft._creer_facture()
-        self.assertEqual(facture_draft.state, 'draft')
 
         self.authenticate(self.portal_user.login, self.portal_user.login)
         response = self.url_open(self._detail_url())
         self.assertEqual(response.status_code, 200)
-        # la période en brouillon (sa facture) ne doit pas apparaître ; on cible
-        # le lien de sa facture (id), robuste contrairement à une sous-chaîne
-        # numérique qui peut entrer en collision avec un hash de la page.
-        self.assertNotIn(f'/my/invoices/{facture_draft.id}', response.text)
+        self.assertNotIn('Mars 2024', response.text)
 
     def test_route_periodes_supprimee(self):
         """L'ancienne page /periodes n'existe plus (404)."""
@@ -211,7 +202,7 @@ class PortalTestCase(SouscriptionsTestMixin, HttpCase):
                 'turpe_variable': 18.50,
             }
         )
-        periode_hphc._creer_facture().action_post()
+        periode_hphc._facturer()
 
         response = self.url_open(self._detail_url(self.souscription_hphc))
         self.assertEqual(response.status_code, 200)
@@ -318,7 +309,6 @@ class PortalIntegrationTestCase(SouscriptionsTestMixin, HttpCase):
     def test_facture_postee_apparait_dans_historique(self):
         """Une facture réelle postée apparaît dans l'historique intégré."""
         periode, facture = self.create_test_invoice(self.souscription_base)
-        facture.action_post()
         self.souscription_base.partner_id = self.partner_test.id
 
         portal_user = self.env['res.users'].create(
@@ -343,7 +333,6 @@ class PortalIntegrationTestCase(SouscriptionsTestMixin, HttpCase):
         ce chemin doit rendre le design électricité (PDL), pas basculer sur
         le gabarit Odoo standard."""
         periode, facture = self.create_test_invoice(self.souscription_base)
-        facture.action_post()
         self.souscription_base.partner_id = self.partner_test.id
 
         portal_user = self.env['res.users'].create(
@@ -398,10 +387,8 @@ class PortalIntegrationTestCase(SouscriptionsTestMixin, HttpCase):
             self.assertTrue(modele.with_user(titulaire).search(domaine), enregistrement._name)
             self.assertFalse(modele.with_user(intrus).search(domaine), enregistrement._name)
 
-        facture = periode._creer_facture()
+        facture = periode._facturer()
         Move = self.env['account.move']
-        self.assertFalse(Move.with_user(titulaire).search([('id', '=', facture.id)]), 'brouillon invisible')
-        facture.action_post()
         self.assertTrue(Move.with_user(titulaire).search([('id', '=', facture.id)]))
         self.assertFalse(Move.with_user(intrus).search([('id', '=', facture.id)]))
 
@@ -466,10 +453,10 @@ class PortalReleveTestCase(SouscriptionsTestMixin, HttpCase):
         cls.env['souscription.releve'].create(
             {'periode_id': cls.periode_postee.id, 'date': date(2024, 1, 31), 'nature': 'estime', 'index_base': 71280.0}
         )
-        cls.periode_postee._creer_facture().action_post()
+        cls.periode_postee._facturer()
 
-        # Période en BROUILLON (facture non postée) avec un relevé : ne doit pas fuiter.
-        cls.periode_brouillon = cls.env['souscription.periode'].create(
+        # Période pas encore facturée, avec un relevé : ne doit pas fuiter.
+        periode_a_facturer = cls.env['souscription.periode'].create(
             {
                 'souscription_id': cls.souscription_base.id,
                 'date_debut': date(2024, 2, 1),
@@ -480,9 +467,8 @@ class PortalReleveTestCase(SouscriptionsTestMixin, HttpCase):
             }
         )
         cls.env['souscription.releve'].create(
-            {'periode_id': cls.periode_brouillon.id, 'date': date(2024, 2, 1), 'nature': 'reel', 'index_base': 99999.0}
+            {'periode_id': periode_a_facturer.id, 'date': date(2024, 2, 1), 'nature': 'reel', 'index_base': 99999.0}
         )
-        cls.facture_brouillon = cls.periode_brouillon._creer_facture()  # reste draft
 
     def _detail_url(self):
         return f'/my/souscription/{self.souscription_base.id}'
@@ -501,9 +487,8 @@ class PortalReleveTestCase(SouscriptionsTestMixin, HttpCase):
         self.assertIn('Réel', response.text)
         self.assertIn('Estimé', response.text)
 
-    def test_releves_periode_brouillon_ne_fuitent_pas(self):
-        """Aucun relevé d'une période non émise (facture brouillon) n'apparaît."""
-        self.assertEqual(self.facture_brouillon.state, 'draft')
+    def test_releves_periode_non_facturee_ne_fuitent_pas(self):
+        """Aucun relevé d'une période non facturée n'apparaît."""
         self.authenticate(self.portal_user.login, self.portal_user.login)
         response = self.url_open(self._detail_url())
         self.assertEqual(response.status_code, 200)
@@ -515,7 +500,7 @@ class PortalReleveTestCase(SouscriptionsTestMixin, HttpCase):
 class PortalRegularisationTestCase(SouscriptionsTestMixin, HttpCase):
     """Factures de régularisation ÉMISES au portail (tranche 8 du PRD #231,
     #240, ADR 0030 conséquences) : même règle que l'historique des périodes
-    — une facture de régul en brouillon ne fuite jamais côté usager·ère, et
+    — une régul pas encore facturée ne fuite jamais côté usager·ère, et
     seul·e le·la souscripteur·rice concerné·e y accède."""
 
     @classmethod
@@ -534,14 +519,14 @@ class PortalRegularisationTestCase(SouscriptionsTestMixin, HttpCase):
         cls.partner_test.user_ids = [(6, 0, [cls.portal_user.id])]
 
         cls.regularisation_emise = cls._creer_regularisation_facturee(
-            cls.souscription_base, date(2024, 1, 1), date(2024, 2, 1), poster=True
+            cls.souscription_base, date(2024, 1, 1), date(2024, 2, 1), facturer=True
         )
-        cls.regularisation_brouillon = cls._creer_regularisation_facturee(
-            cls.souscription_base, date(2024, 3, 1), date(2024, 4, 1), poster=False
+        cls.regularisation_a_facturer = cls._creer_regularisation_facturee(
+            cls.souscription_base, date(2024, 3, 1), date(2024, 4, 1), facturer=False
         )
 
     @classmethod
-    def _creer_regularisation_facturee(cls, souscription, date_debut, date_fin, ecart_kwh=50.0, poster=True):
+    def _creer_regularisation_facturee(cls, souscription, date_debut, date_fin, ecart_kwh=50.0, facturer=True):
         """Régularisation minimale, sa ligne directement construite (grille ×
         cadran) — même isolation que test_regularisation_facture.py : la
         sélection des candidats (`_recalculer`, appel electricore) n'est pas
@@ -559,9 +544,8 @@ class PortalRegularisationTestCase(SouscriptionsTestMixin, HttpCase):
                 'detail': f'{date_debut.strftime("%B %Y")} : {ecart_kwh:.2f} kWh',
             }
         )
-        facture = regularisation._creer_facture()
-        if poster:
-            facture.action_post()
+        if facturer:
+            regularisation._facturer()
         return regularisation
 
     def _detail_url(self, souscription=None):
@@ -587,17 +571,13 @@ class PortalRegularisationTestCase(SouscriptionsTestMixin, HttpCase):
         telechargement = self.url_open(f'/my/invoices/{facture.id}', allow_redirects=False)
         self.assertEqual(telechargement.status_code, 200)
 
-    def test_facture_regularisation_brouillon_invisible(self):
-        """Une régularisation dont la facture reste en brouillon ne fuite pas
-        (ni son lien, ni sa référence) — même garde que les périodes."""
-        facture_brouillon = self.regularisation_brouillon.facture_id
-        self.assertEqual(facture_brouillon.state, 'draft')
-
+    def test_regularisation_pas_encore_facturee_invisible(self):
+        """Même garde que les périodes : seules les régularisations facturées."""
         self.authenticate(self.portal_user.login, self.portal_user.login)
         response = self.url_open(self._detail_url())
         self.assertEqual(response.status_code, 200)
 
-        self.assertNotIn(f'/my/invoices/{facture_brouillon.id}', response.text)
+        self.assertNotIn(self.regularisation_a_facturer.ligne_ids.detail, response.text)
 
     def test_acces_facture_regularisation_reserve_au_souscripteur(self):
         """Un·e autre usager·ère ne voit ni la page de la souscription

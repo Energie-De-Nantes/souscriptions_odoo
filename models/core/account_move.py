@@ -9,7 +9,7 @@ class AccountMove(models.Model):
 
     # Parallèle à periode_id (ADR 0030 décision 5, amende ADR-0004 en « toute
     # facture d'énergie référence sa source : une Période OU une
-    # Régularisation »). Posé par `souscription.regularisation._creer_facture`
+    # Régularisation »). Posé par `souscription.regularisation._facturer`
     # (tranche 5, #237). `copy=False` : un duplicate ou un avoir (Odoo passe
     # par `copy_data`) ne doit JAMAIS porter le lien — son post
     # re-consommerait les écarts figés (double-tampon, grill #259).
@@ -165,231 +165,66 @@ class AccountMove(models.Model):
             move.texte_regul_appel_don = config.texte_regul_appel_don if config else False
             move.texte_regul_cloture = config.texte_regul_cloture if config else False
 
-    def _facture_de_la_source(self):
-        """LA facture de ma source — autorité unique (celle du gel,
-        `souscription.periode._est_facturee_emise` / `regularisation.
-        facture_id`), jamais le lien brut `periode_id`/`regularisation_id`
-        (#318). Un avoir PORTE sa source (`periode_id` n'a pas `copy=False`
-        — CONTEXT.md « Avoir » : traçabilité, Souscription, Mode de
-        paiement) mais n'est jamais SA facture : `facture_id` ne désigne que
-        l'`out_invoice` (`souscription.periode._compute_facture_id` filtre
-        sur `move_type == 'out_invoice'`). `_post()` s'appuie là-dessus pour
-        ne régénérer que la vraie facture de la source, jamais un avoir qui
-        la reverse.
+    # === Émission (#407, ADR 0032 amendé) ===
 
-        Asymétrie porteuse côté Régularisation : son `_compute_facture_id`
-        retient `out_invoice` **et** `out_refund` — une Régularisation à net
-        négatif s'émet EN TANT QU'avoir et reste SA facture, donc régénérée
-        et tamponnée normalement (CONTEXT.md « Avoir »). Un avoir de
-        CORRECTION, lui, n'atteint jamais cette branche : `regularisation_id`
-        est `copy=False` (#259)."""
-        self.ensure_one()
-        return (self.periode_id or self.regularisation_id).facture_id
+    @api.model
+    def _emettre_facture_energie(self, vals):
+        """Crée et émet une facture d'énergie dans la même transaction : elle
+        n'existe jamais en brouillon pour les autres. Réservé aux deux sources,
+        `souscription.periode._facturer` et `souscription.regularisation._facturer`,
+        qui ont figé ce qu'elles facturent avant d'appeler.
 
-    def _post(self, soft=True):
-        """Point de couture de l'émission — **unique événement de gel** (ADR
-        0032) : tampon de provision Période (ADR 0030 décision 2, #234,
-        déplacé de la création à l'émission par la tranche 3 du PRD #264,
-        #267), re-génération préservante des lignes (#266, tranche 2 du PRD
-        #264), tampon de Régularisation (ADR 0030 décision 4, tranche 6 du
-        PRD #231, #238) **et** imputation du chèque énergie (ADR 0026, #172,
-        déplacée de la création à l'émission par la tranche 1 du PRD #264,
-        #265).
+        Ordre : création, comptabilisation, solde de la régularisation, chèque
+        énergie (le lettrage exige une écriture comptabilisée), puis demande
+        d'envoi. Période et relevés se verrouillent d'eux-mêmes : la facture existe."""
+        facture = self.create(vals)
+        facture._post(soft=False)
+        if facture.regularisation_id:
+            facture.regularisation_id._solder_provisions()
+        if facture.move_type == 'out_invoice':
+            self.env['souscription.cheque_energie'].imputer(facture)
+        facture._demander_envoi()
+        return facture
 
-        Ordre gravé (#267, AC « effets observables dans cet ordre ») :
-        **tampon -> re-génération finale -> post -> verrou (dérivé) -> solde
-        régul -> imputation chèque**. Le tampon doit précéder la
-        re-génération : ``_quantite_facturee`` lit le mesuré tant que la
-        provision n'est pas tamponnée (#267), donc composer les lignes AVANT
-        le tampon figerait une quantité pas encore gelée sur les lignes qui,
-        elles, ne seront plus jamais recomposées après ce ``_post()``. Le
-        verrou de la Période/des Relevés n'a besoin d'aucun appel : il est
-        **dérivé** de ``facture_id.state == 'posted'``
-        (``souscription.periode._est_facturee_emise``) — il s'active tout
-        seul dès que ``super()._post()`` a tourné.
+    def _demander_envoi(self):
+        """Confie l'envoi à la tâche de fond native (`account.move.send`), au nom
+        de la personne qui demande.
 
-        Tampon et re-génération se déclenchent AVANT ``super()._post()`` — le
-        move est encore brouillon, sa Période pas encore verrouillée, ses
-        lignes flaguées éditables — sur ``self`` (pas sur le résultat
-        filtré) : même un move programmé dans le futur (``soft=True``, qui
-        restera en brouillon) doit voir sa provision tamponnée et ses lignes
-        rafraîchies. Le solde régul et l'imputation, eux, ne se déclenchent
-        qu'à l'émission RÉELLE : filtrer sur le résultat de
-        ``super()._post()``, pas sur ``self``, exclut naturellement les
-        moves soft-programmés sans logique dédiée.
+        Écrit dans la transaction qui émet : si elle échoue, rien ne part ; si
+        elle aboutit, la demande survit à toute interruption. Une facture partie ou
+        déjà en file est ignorée, relancer ne double donc rien."""
+        a_envoyer = self.filtered(lambda m: not (m.is_move_sent or m.sending_data))
+        if a_envoyer:
+            a_envoyer.sending_data = {
+                'author_user_id': self.env.user.id,
+                'author_partner_id': self.env.user.partner_id.id,
+            }
+            # Un mail refusé laisse un exemplaire relançable : la nouvelle demande le remplace.
+            self.env['mail.mail'].sudo().search(
+                [
+                    ('model', '=', self._name),
+                    ('res_id', 'in', a_envoyer.ids),
+                    ('state', '=', 'exception'),
+                    ('attachment_ids', '!=', False),
+                ]
+            ).cancel()
+            self.env.ref('account.ir_cron_account_move_send')._trigger()
 
-        L'imputation elle-même (recherche FIFO des chèques validés,
-        lettrage) vit sur `souscription.cheque_energie.imputer()` — ce point
-        de couture ne fait plus que l'appeler (#255, revue d'architecture).
-
-        Le filtre de régénération passe par `_facture_de_la_source()`, pas
-        par le lien brut (#318) : un avoir (`out_refund`) émis sur une
-        Facture d'énergie porte `periode_id`/`regularisation_id` (pas
-        `copy=False`, CONTEXT.md « Avoir ») mais n'est jamais *la* facture
-        de sa source — sans ce filtre il serait recomposé depuis la Période
-        (lignes doublées) et raflerait les Refacturations en file.
-
-        Filet final de la régénération au fil de l'eau : carte complète (5
-        points d'entrée, 4 clés de contexte) dans la bannière ci-dessous."""
-        a_regenerer = self.filtered(
-            lambda m: m.is_facture_energie and m.state == 'draft' and m._facture_de_la_source() == m
-        )
-        a_regenerer.periode_id._verifier_facturable()
-        for move in a_regenerer:
-            if move.periode_id:
-                move.periode_id._tamponner_provision()
-            move._recomposer_lignes_generees()
-
-        posted = super()._post(soft=soft)
-        for move in posted.filtered(lambda m: m.regularisation_id):
-            move.regularisation_id._solder_provisions()
-        for move in posted.filtered(lambda m: m.is_facture_energie):
-            self.env['souscription.cheque_energie'].imputer(move)
-        return posted
-
-    def unlink(self):
-        """Autorise la suppression EN CASCADE des lignes générées (#266) : le
-        contexte `souscription_move_unlink` lève la garde `ondelete` de
-        `account.move.line` (`_empecher_suppression_directe_ligne_generee`)
-        pour les lignes de CE move — la cascade ORM (`account.move.line.
-        move_id`, `ondelete='cascade'`) ne doit jamais être bloquée par cette
-        garde.
-
-        Supprimer un brouillon est ANODIN depuis #267 (ADR 0006/0007 amendés,
-        ADR 0032) : rien n'est figé avant l'émission, donc rien à
-        « dé-figer ». `souscription.refacturation.facture_id` (ondelete='set
-        null') remet les Refacturations rassemblées en file, et le statut de
-        facturation de la Souscription (dérivé, ADR 0025 §2) retombe tout
-        seul à « à facturer » — la cascade native suffit, aucun code dédié
-        ici.
-
-        Producteur de la clé de contexte `souscription_move_unlink` : carte
-        complète dans la bannière « Régénération au fil de l'eau » ci-dessous."""
-        self = self.with_context(souscription_move_unlink=True)
-        return super().unlink()
-
-    # === Régénération au fil de l'eau (#267, carte #364) ===
-    #
-    # Invariant : le brouillon = sa source à l'instant T + les lignes
-    # manuelles (#266). Tout converge vers `_recomposer_lignes_generees`
-    # ci-dessous, DÉCLENCHÉ par 5 points d'entrée dans 4 fichiers — l'ORM
-    # impose cet éparpillement (verrou ici, dédup là), le mécanisme central
-    # reste unique. Carte, pas refactor : les lettres (a)-(d) citées par les
-    # docstrings des sites sont définies UNIQUEMENT ici.
-    #
-    # Points d'entrée :
-    #   (a) pull méta-périodes -> `souscription.periode._rafraichir_depuis_meta`
-    #   (b) édition facturable  -> `souscription.periode.write()`
-    #   (c) insertion F15       -> `souscription.refacturation._recomposer_brouillons_mensuels`
-    #   (d) recalcul régul      -> `souscription.regularisation.action_recalculer`
-    #   + filet final à l'émission : `_post()` ci-dessus (ordre : cf. sa docstring)
-    #
-    # Clés de contexte (produite par -> consommée par : effet) :
-    #   regularisation_tampon        `regularisation._solder_provisions` -> `periode.write` : lève le verrou #14
-    #   souscription_tampon_emission `periode._tamponner_provision` -> `periode.write` : évite une double recomposition
-    #   souscription_regenere_lignes `_recomposer_lignes_generees` -> `account.move.line.ondelete` : lève la garde #266
-    #   souscription_move_unlink     `unlink()` ci-dessus -> `account.move.line.ondelete` : lève la garde #266
-    #
-    # Risque connu (PR #259, non résolu) : re-poster un move de Régularisation
-    # (post -> button_draft -> re-post) rejoue `_solder_provisions` (+=) —
-    # gardé par `_verifier_regularisation_emise_immuable` ci-dessous, qui
-    # interdit le `button_draft`/`button_cancel` d'une régularisation ÉMISE.
-
-    # === Provenance des lignes (#266, tranche 2 du PRD #264, ADR 0014 amendé) ===
-    #
-    # Point d'entrée unique : composer les lignes GÉNÉRÉES de CE move, résolu
-    # par sa source (periode_id / regularisation_id, jamais les deux —
-    # `_check_source_exclusive`). Chaque composeur par source
-    # (`periode._composer_lignes`, `refacturation._composer_ligne`,
-    # `regularisation._composer_lignes`) pose lui-même le flag de provenance
-    # — ce point d'entrée ne fait qu'agréger, résolu par la source.
-
-    def _composer_lignes_generees(self):
-        """Compose les lignes GÉNÉRÉES de ce move, résolu par sa source.
-
-        Source Période (mensuelle) : ses lignes propres (sections,
-        abonnement, énergie, notes TURPE — snapshot figé, ADR 0006, même
-        grille qu'à la création : ``get_grille_active`` sur ``date_debut``/
-        ``regime_prix_periode`` — la grille engagée, en lockstep avec la
-        création, ADR 0032) + les Refacturations actuellement *à
-        refacturer* de la Souscription (ADR 0009) — même règle qu'à la
-        création (`souscription._facturer_refacturations`) : une Refacturation
-        entrée en file après la création du brouillon est donc rassemblée ici
-        si ce move est régénéré à l'émission.
-
-        Source Régularisation : ses lignes projetées (grille × cadran + notes
-        par mois, ADR 0030 décision 3) — pas de rassemblage de Refacturations
-        sur ce chemin (jamais fait aujourd'hui, inchangé).
-
-        Vide si ni l'un ni l'autre (facture hors énergie) : n'est jamais
-        appelée dans ce cas (cf. `_post`/`_recomposer_lignes_generees`, filtre
-        `is_facture_energie`)."""
-        self.ensure_one()
-        if self.periode_id:
-            periode = self.periode_id
-            grille = self.env['grille.prix'].get_grille_active(periode.date_debut, regime=periode.regime_prix_periode)
-            lignes = periode._composer_lignes(grille)
-            prestas = periode.souscription_id._refacturations_a_rassembler(self)
-            return lignes + prestas._composer_lignes_groupees()
-        if self.regularisation_id:
-            return self.regularisation_id._composer_lignes()
-        return []
-
-    def _recomposer_lignes_generees(self):
-        """Recompose PRÉSERVANTE (#266) : supprime les lignes flaguées
-        existantes de CE move puis les remplace par une composition fraîche
-        depuis la source (`_composer_lignes_generees`) — toute ligne NON
-        flaguée (geste commercial en euros, ligne posée par un autre module :
-        arrondi, escompte…) survit intacte. La facture émise = la source à
-        l'instant T + les lignes manuelles (AC #266).
-
-        Source Période : rassemble aussi les Refacturations fraîches (voir
-        `_composer_lignes_generees`) et pose leur lien (`facture_id`) —
-        même geste que le chemin de création
-        (`souscription._facturer_refacturations`), rejoué ici. Ré-interroger
-        la file *après* avoir recomposé les lignes est correct : composer et
-        rassembler lisent la même file (`_refacturations_a_rassembler`), et
-        rien ne la modifie entre les deux appels dans ce flux synchrone.
-
-        Contexte `souscription_regenere_lignes` : lève la garde `ondelete`
-        (#266) pour la suppression, ici, des lignes flaguées qu'on remplace —
-        seule cette méthode (et `unlink()`, cascade) pose ce contexte.
-
-        Mécanisme central de la régénération au fil de l'eau (#267) : les 5
-        points d'entrée et le protocole de contexte sont cartographiés dans
-        la bannière « Régénération au fil de l'eau », plus haut dans ce
-        fichier."""
-        self.ensure_one()
-        self.invoice_line_ids.filtered('souscription_ligne_generee').with_context(
-            souscription_regenere_lignes=True
-        ).unlink()
-        self.write({'invoice_line_ids': self._composer_lignes_generees()})
-        if self.periode_id:
-            self.periode_id.souscription_id._refacturations_a_rassembler(self).facture_id = self
-
-    def _verifier_regularisation_emise_immuable(self):
-        """Une facture de régularisation ÉMISE est immuable (grill #259) : le
-        tampon d'émission a déjà soldé les mensuelles couvertes, et ni sa
-        réversion ni celle du marqueur de clôture (#248) ne sont des gestes du
-        métier — un re-post re-consommerait les écarts figés (double-tampon).
-        La correction vit ailleurs : nouvelle Régularisation (le mesuré
-        raffiné fait renaître l'écart) ou avoir (l'avoir ne porte pas le lien,
-        `copy=False`)."""
+    def _check_draftable(self):
+        """Garde native de la remise en brouillon, que l'annulation traverse
+        aussi. LA facture d'une Période ou d'une Régularisation ne se retouche pas :
+        elle est partie chez le·la souscripteur·rice, sa source est figée dessus, et
+        ré-émettre une régularisation solderait deux fois les provisions. Les avoirs gardent le comportement natif."""
         for move in self:
-            if move.regularisation_id and move.state == 'posted':
+            if (move.periode_id or move.regularisation_id).facture_id == move:
                 raise UserError(
-                    'Une facture de régularisation émise est immuable : corrigez par une '
-                    "nouvelle régularisation (un mesuré raffiné fait renaître l'écart) "
-                    'ou par un avoir — jamais par remise en brouillon ou annulation.'
+                    _(
+                        "%(facture)s : une facture d'énergie émise ne se modifie pas. Corrigez par un avoir "
+                        'ou par une régularisation.',
+                        facture=move.name,
+                    )
                 )
-
-    def button_draft(self):
-        self._verifier_regularisation_emise_immuable()
-        return super().button_draft()
-
-    def button_cancel(self):
-        self._verifier_regularisation_emise_immuable()
-        return super().button_cancel()
+        return super()._check_draftable()
 
     def _get_report_base_filename(self):
         """Nom de fichier personnalisé pour les factures d'énergie"""
@@ -427,7 +262,7 @@ class AccountMove(models.Model):
         Scope élargi de `periode_id` (mensuelle seule, #313) à
         `is_facture_energie` (mensuelles ET Régularisations, #316) : une
         Régularisation projetée en avoir (`out_refund`, net négatif,
-        `souscription.regularisation._creer_facture`) porte
+        `souscription.regularisation._facturer`) porte
         `regularisation_id` et une `souscription_id`, donc `is_facture_energie`
         y vaut **True** — élargir sans brancher SUR le corps (pas ici) est le
         bug corrigé : le core routait ces avoirs vers son modèle d'avoir

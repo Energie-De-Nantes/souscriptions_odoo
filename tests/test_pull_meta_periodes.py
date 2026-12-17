@@ -57,8 +57,8 @@ class TestAmorcerDepuisMeta(SouscriptionsTestCase):
         self.assertFalse(periode.has_changement)
 
     def test_qualite_incalculable_creee_quand_meme(self):
-        """Une période incalculable est créée, énergies nulles (brouillon
-        facturable, CONTEXT.md / ADR 0020 §4)."""
+        """Une période incalculable est créée, énergies nulles
+        (ADR 0020 §4)."""
         meta = _periode_meta(
             qualite='incalculable',
             statut_communication=None,
@@ -226,7 +226,7 @@ class TestRafraichirDepuisMeta(SouscriptionsTestCase):
                 releves_utilises=[_objet_releve(releve_id='R1', index_base_kwh=1000)], energie_base_kwh=280.0
             ),
         )
-        periode._creer_facture().action_post()  # émise -> tampon provision := energie (#234, #267)
+        periode._facturer()  # émise -> tampon provision := energie (#234, #267)
         self.assertEqual(periode.provision_base_kwh, 280.0)
 
         periode._rafraichir_depuis_meta(
@@ -241,42 +241,6 @@ class TestRafraichirDepuisMeta(SouscriptionsTestCase):
         self.assertEqual(periode.energie_base_kwh, 310.0)  # mesuré rafraîchi
         self.assertEqual(periode.provision_base_kwh, 280.0)  # facturé gelé, intact
         self.assertEqual(periode.releve_ids.releve_externe_id, 'R1')  # relevé-justificatif intact
-
-    def test_releves_remplaces_en_bloc_si_facture_encore_brouillon(self):
-        """AC #267 : une Période dont la Facture est en BROUILLON n'est pas
-        encore émise — le refresh continue de remplacer ses relevés en bloc
-        (le re-pull promis par ADR 0015), condition dérivée de l'état réel de
-        la Facture, pas de sa seule existence."""
-        periode = self.env['souscription.periode']._amorcer_depuis_meta(
-            self.souscription_base,
-            _periode_meta(releves_utilises=[_objet_releve(releve_id='R1', index_base_kwh=1000)]),
-        )
-        periode._creer_facture()  # brouillon : pas encore émise
-        self.assertEqual(periode.facture_id.state, 'draft')
-
-        periode._rafraichir_depuis_meta(
-            _periode_meta(source_hash='H2', releves_utilises=[_objet_releve(releve_id='R2', index_base_kwh=1310)])
-        )
-
-        self.assertEqual(len(periode.releve_ids), 1)
-        self.assertEqual(periode.releve_ids.releve_externe_id, 'R2')
-
-    def test_refresh_regenere_le_brouillon_lie(self):
-        """AC #267, point d'entrée (a) : le refresh d'une Période dont la
-        Facture est en brouillon recompose ce brouillon — le facturiste voit
-        tout de suite le mesuré rafraîchi reflété dans les lignes (lu en
-        direct par `_quantite_facturee` tant que non tamponné, #267)."""
-        periode = self.env['souscription.periode']._amorcer_depuis_meta(
-            self.souscription_base, _periode_meta(energie_base_kwh=280.0)
-        )
-        facture = periode._creer_facture()
-        ligne = facture.invoice_line_ids.filtered(lambda l: l.name == 'Énergie Base')
-        self.assertEqual(ligne.quantity, 280.0)
-
-        periode._rafraichir_depuis_meta(_periode_meta(source_hash='H2', energie_base_kwh=310.0, qualite='réelle'))
-
-        ligne_apres = facture.invoice_line_ids.filtered(lambda l: l.name == 'Énergie Base')
-        self.assertEqual(ligne_apres.quantity, 310.0, 'le brouillon a été recomposé avec le mesuré rafraîchi')
 
 
 # === Service « propriétaire durable du pull », gardé par l'empreinte (#233,
@@ -438,7 +402,7 @@ class TestPullMetaPeriodesService(SouscriptionsTestCase):
                 releves_utilises=[_objet_releve(releve_id='R1', index_base_kwh=1000)],
             ),
         )
-        existante._creer_facture().action_post()  # émise -> provision tamponnée (#234, #267)
+        existante._facturer()  # émise -> provision tamponnée (#234, #267)
         self.assertEqual(existante.provision_base_kwh, 280.0)
 
         meta = _periode_meta(

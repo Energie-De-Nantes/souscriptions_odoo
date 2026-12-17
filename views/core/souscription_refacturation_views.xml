@@ -42,17 +42,17 @@
             <form>
                 <sheet>
                     <group>
-                        <group string="Prestation">
-                            <field name="souscription_id"/>
-                            <field name="pdl"/>
-                            <field name="reference"/>
-                            <field name="code_enedis"/>
-                            <field name="libelle"/>
+                        <group string="Quoi">
+                            <field name="nature" readonly="facture_id"/>
+                            <field name="souscription_id" readonly="facture_id"/>
+                            <field name="libelle" readonly="facture_id" placeholder="Tel qu'il s'imprime sur la facture"/>
+                            <field name="reference" readonly="1"/>
+                            <field name="pdl" readonly="facture_id" invisible="nature == 'geste'"/>
+                            <field name="code_enedis" readonly="facture_id" invisible="nature == 'geste'"/>
                         </group>
-                        <group string="Refacturation">
-                            <field name="nature"/>
-                            <field name="quantite"/>
-                            <field name="prix"/>
+                        <group string="Montant">
+                            <field name="quantite" readonly="facture_id"/>
+                            <field name="prix" readonly="facture_id"/>
                             <field name="etat"/>
                             <field name="en_attente" widget="boolean_toggle" readonly="facture_id != False"/>
                             <field name="facture_id"/>
@@ -74,10 +74,10 @@
                 <field name="pdl"/>
                 <filter string="À refacturer" name="etat_a_refacturer" domain="[('etat', '=', 'a_refacturer')]"/>
                 <filter string="En attente" name="etat_en_attente" domain="[('etat', '=', 'en_attente')]"/>
-                <filter string="Facturée" name="etat_facturee" domain="[('etat', '=', 'facturee')]"/>
                 <filter string="Émise" name="etat_emise" domain="[('etat', '=', 'emise')]"/>
                 <separator/>
                 <filter string="Avoirs (montant négatif)" name="avoirs" domain="[('prix', '&lt;', 0)]"/>
+                <filter string="Gestes commerciaux" name="nature_geste" domain="[('nature', '=', 'geste')]"/>
                 <filter string="Indemnités (hors TVA)" name="nature_indemnite" domain="[('nature', '=', 'indemnite')]"/>
                 <group>
                     <filter name="group_etat" string="État" context="{'group_by': 'etat'}"/>
@@ -93,7 +93,7 @@
         <field name="res_model">souscription.refacturation</field>
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="view_souscription_refacturation_search"/>
-        <field name="context">{'search_default_group_etat': 1}</field>
+        <field name="context">{'search_default_group_etat': 1, 'default_nature': 'geste'}</field>
     </record>
 
     <menuitem

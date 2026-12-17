@@ -57,8 +57,8 @@ class TestPeriodeAtterrissage(SouscriptionsTestCase):
         self.assertEqual(periode.puissance_moyenne_kva, 5.8)
 
     def test_periode_incalculable_creee_quand_meme(self):
-        """Une période `incalculable` reste créable : le brouillon facturable
-        est la règle (CONTEXT.md, ADR 0020 §4)."""
+        """Une période `incalculable` reste créable : elle rejoint la pile
+        « À la main » (ADR 0020 §4)."""
         periode = self._periode(self.souscription_base, qualite='incalculable')
         self.assertEqual(periode.qualite, 'incalculable')
 
@@ -68,7 +68,7 @@ class TestPeriodeAtterrissage(SouscriptionsTestCase):
         référence la période (le pull le rafraîchit, le·la facturiste peut
         aussi corriger l'énergie à la main)."""
         periode = self._periode(self.souscription_base, provision_base_kwh=100.0, energie_base_kwh=100.0, cta_eur=4.2)
-        periode._creer_facture()
+        periode._facturer()
 
         periode.write({'cta_eur': 999.0})
         periode.write({'qualite': 'réelle'})
@@ -86,7 +86,7 @@ class TestPeriodeAtterrissage(SouscriptionsTestCase):
         l'exemption du mesuré ne les concerne pas, aucun canal de pull
         n'écrit jamais la provision."""
         periode = self._periode(self.souscription_base, provision_base_kwh=100.0, energie_base_kwh=100.0, cta_eur=4.2)
-        periode._creer_facture().action_post()
+        periode._facturer()
 
         with self.assertRaises(UserError):
             periode.write({'provision_base_kwh': 999.0})
@@ -120,9 +120,7 @@ class TestReleveProvenance(SouscriptionsTestCase):
         self.assertEqual(releve.origine, 'C15_releve_meter_reading')
 
     def test_releve_provenance_verrouillee_apres_facturation(self):
-        """La provenance suit le verrou existant du Relevé (#56, ADR 0020 §7) —
-        déclenché à l'émission depuis #267 (gel à l'émission), plus à la simple
-        existence d'un brouillon."""
+        """La provenance suit le verrou existant du Relevé (#56, ADR 0020 §7)."""
         periode = self.create_test_periode(self.souscription_base)
         releve = self.env['souscription.releve'].create(
             {
@@ -132,8 +130,7 @@ class TestReleveProvenance(SouscriptionsTestCase):
                 'releve_externe_id': 'ELC-RELEVE-002',
             }
         )
-        facture = periode._creer_facture()
-        facture.action_post()
+        periode._facturer()
 
         with self.assertRaises(UserError):
             releve.write({'releve_externe_id': 'AUTRE'})

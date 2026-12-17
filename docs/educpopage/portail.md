@@ -78,20 +78,19 @@ numéro du contrat de quelqu'un·e d'autre renvoie un refus d'accès. Cette éta
 n'est pas une promesse : elle est vérifiée par des tests automatiques qui rejouent
 précisément ce scénario à chaque évolution du logiciel.
 
-### Seul l'émis est visible — jamais un brouillon
+### Seul l'émis est visible
 
 Le portail applique la même frontière que toute la facturation (voir [facture](facture.md)) :
 
-- Un mois n'apparaît dans l'historique **que lorsque sa facture est émise**. Une
-  facture en préparation, même complète et prête à partir, reste invisible jusqu'à
-  son émission.
+- Un mois n'apparaît dans l'historique **que lorsque sa facture est émise**. Un
+  mois en préparation, même complet et prêt à partir, reste invisible d'ici là.
 - Les relevés d'index suivent la même règle : seuls ceux d'un mois émis
   s'affichent dans le justificatif.
 - Les factures de régularisation aussi : une régularisation en cours de préparation
   ne fuite jamais ; elle apparaît le jour où sa facture est émise.
 
-Conséquence pratique pour l'équipe : le brouillon est un espace de travail sûr. On
-peut y corriger, refaire, annuler — l'usager·ère ne verra jamais un montant
+Conséquence pratique pour l'équipe : la Période est un espace de travail sûr. On
+peut y corriger, refaire — l'usager·ère ne verra jamais un montant
 provisoire ni un document qui change sous ses yeux.
 
 ### Ce que le portail montre — et ce qu'il ne montre pas encore

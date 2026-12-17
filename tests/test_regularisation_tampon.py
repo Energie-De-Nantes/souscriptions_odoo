@@ -1,7 +1,7 @@
 """Tampon d'émission — provision += écart, trace, idempotence (ADR 0030
 décision 4, tranche 6 du PRD #231, #238).
 
-`_recalculer()` (candidats, tranche 4 #236) et `_creer_facture()` (projection
+`_recalculer()` (candidats, tranche 4 #236) et `_facturer()` (projection
 facture, tranche 5 #237) sont déjà couverts par test_regularisation.py et
 test_regularisation_facture.py — ici on isole le TAMPON : ce qui se passe à
 l'ÉMISSION (jamais au brouillon) d'une facture portant `regularisation_id`.
@@ -10,6 +10,7 @@ facture qui la porte.
 """
 
 from datetime import date
+from unittest.mock import patch
 
 from odoo.exceptions import UserError
 from odoo.tests.common import tagged
@@ -98,15 +99,11 @@ class TestRegularisationTamponEmission(SouscriptionsTestCase):
             regularisation._recalculer()
         self.assertEqual(len(regularisation.ligne_ids), 1)
         self.assertAlmostEqual(regularisation.ligne_ids.ecart_kwh, 25.0, places=2)
-
-        facture = regularisation._creer_facture()
-        self.assertEqual(facture.state, 'draft')
-        # Avant émission : rien ne bouge (brouillon).
+        # Avant émission : rien ne bouge.
         self.assertFalse(non_zero.regularisation_id)
         self.assertEqual(non_zero.provision_base_kwh, 200.0)
 
-        facture.action_post()
-
+        regularisation._facturer()
         self.assertEqual(non_zero.provision_base_kwh, 225.0)
         self.assertEqual(non_zero.ecart_base_kwh, 0.0)
         self.assertEqual(non_zero.regularisation_id, regularisation)
@@ -135,8 +132,7 @@ class TestRegularisationTamponEmission(SouscriptionsTestCase):
             regularisation._recalculer()
         self.assertEqual(len(regularisation.ligne_ids), 2, 'une ligne par cadran')
 
-        facture = regularisation._creer_facture()
-        facture.action_post()
+        regularisation._facturer()
 
         self.assertEqual(periode.provision_hp_kwh, 215.0)
         self.assertEqual(periode.provision_hc_kwh, 100.0)
@@ -158,53 +154,36 @@ class TestRegularisationTamponEmission(SouscriptionsTestCase):
         regularisation = self.env['souscription.regularisation'].create({'souscription_id': souscription.id})
         with self._sans_appel_reseau():
             regularisation._recalculer()
-        facture = regularisation._creer_facture()
+        facture = regularisation._facturer()
         self.assertEqual(facture.move_type, 'out_refund', 'net -10 : avoir')
-
-        facture.action_post()
 
         self.assertAlmostEqual(sum(periodes.mapped('provision_base_kwh')), energie_totale, places=2)
         for periode in periodes:
             self.assertAlmostEqual(periode.ecart_base_kwh, 0.0, places=6)
 
-    # --- AC5 : rien avant émission ---
+    # --- AC5 : rien si l'émission échoue ---
 
-    def test_facture_brouillon_non_postee_aucun_tampon_ni_trace(self):
-        souscription = self._souscription_lissee(ref='RSC-TAMPON-DRAFT', pdl='PDL_TAMPON_DRAFT')
-        self._grille_moulin('Grille Tampon Draft')
+    def test_echec_demission_ne_laisse_ni_facture_ni_tampon(self):
+        """Tout ou rien (#407) : une erreur tardive, ici à la demande d'envoi,
+        n'a soldé aucune provision et laisse la Régularisation facturable."""
+        souscription = self._souscription_lissee(ref='RSC-TAMPON-KO', pdl='PDL_TAMPON_KO')
+        self._grille_moulin('Grille Tampon KO')
         periode = self._periode_facturee(souscription, 1, energie_base_kwh=230.0)  # écart 30
-
         regularisation = self.env['souscription.regularisation'].create({'souscription_id': souscription.id})
         with self._sans_appel_reseau():
             regularisation._recalculer()
-        facture = regularisation._creer_facture()
 
-        self.assertEqual(facture.state, 'draft')
-        self.assertEqual(periode.provision_base_kwh, 200.0)
-        self.assertFalse(periode.regularisation_id)
+        with (
+            patch.object(type(self.env['account.move']), '_demander_envoi', side_effect=UserError('panne')),
+            self.assertRaises(UserError),
+            self.env.cr.savepoint(),
+        ):
+            regularisation._facturer()
 
-    def test_supprimer_une_facture_non_postee_ne_laisse_aucune_trace_et_delock_le_recalcul(self):
-        """Supprimer un brouillon (facture non postée) : aucun tampon, aucune
-        trace — et la Régularisation redevient recalculable (verrou #237
-        levé, `facture_id` retombe à vide)."""
-        souscription = self._souscription_lissee(ref='RSC-TAMPON-DEL', pdl='PDL_TAMPON_DEL')
-        self._grille_moulin('Grille Tampon Del')
-        periode = self._periode_facturee(souscription, 1, energie_base_kwh=230.0)
-
-        regularisation = self.env['souscription.regularisation'].create({'souscription_id': souscription.id})
-        with self._sans_appel_reseau():
-            regularisation._recalculer()
-        facture = regularisation._creer_facture()
-
-        facture.unlink()
-
-        self.assertFalse(periode.regularisation_id)
-        self.assertEqual(periode.provision_base_kwh, 200.0)
+        self.assertFalse(regularisation.move_ids)
         self.assertEqual(regularisation.etat, 'brouillon')
-
-        with self._sans_appel_reseau():
-            regularisation._recalculer()  # ne lève plus UserError : dé-verrouillée
-        self.assertEqual(len(regularisation.ligne_ids), 1)
+        self.assertEqual(periode.provision_base_kwh, 200.0)
+        self.assertFalse(periode.regularisation_id)
 
     # --- AC3 : idempotence — relancer juste après émission -> zéro candidat ---
 
@@ -216,8 +195,7 @@ class TestRegularisationTamponEmission(SouscriptionsTestCase):
         regularisation1 = self.env['souscription.regularisation'].create({'souscription_id': souscription.id})
         with self._sans_appel_reseau():
             regularisation1._recalculer()
-        facture1 = regularisation1._creer_facture()
-        facture1.action_post()
+        regularisation1._facturer()
 
         regularisation2 = self.env['souscription.regularisation'].create({'souscription_id': souscription.id})
         with self._sans_appel_reseau():
@@ -235,8 +213,7 @@ class TestRegularisationTamponEmission(SouscriptionsTestCase):
         regularisation1 = self.env['souscription.regularisation'].create({'souscription_id': souscription.id})
         with self._sans_appel_reseau():
             regularisation1._recalculer()
-        facture1 = regularisation1._creer_facture()
-        facture1.action_post()
+        regularisation1._facturer()
 
         self.assertEqual(periode.provision_base_kwh, 220.0)
         self.assertEqual(periode.ecart_base_kwh, 0.0)
@@ -266,8 +243,7 @@ class TestRegularisationTamponEmission(SouscriptionsTestCase):
         self.assertEqual(len(regularisation2.ligne_ids), 1)
         self.assertAlmostEqual(regularisation2.ligne_ids.ecart_kwh, 15.0, places=2)
 
-        facture2 = regularisation2._creer_facture()
-        facture2.action_post()
+        regularisation2._facturer()
 
         self.assertEqual(periode.provision_base_kwh, 235.0)
         self.assertEqual(periode.ecart_base_kwh, 0.0)
@@ -284,8 +260,7 @@ class TestRegularisationTamponEmission(SouscriptionsTestCase):
         regularisation = self.env['souscription.regularisation'].create({'souscription_id': souscription.id})
         with self._sans_appel_reseau():
             regularisation._recalculer()
-        facture = regularisation._creer_facture()
-        facture.action_post()
+        facture = regularisation._facturer()
         return periode, regularisation, facture
 
     def test_remise_en_brouillon_dune_regul_emise_refusee(self):

@@ -24,9 +24,10 @@ TAILLE_LOT_RSC = 150
 class SouscriptionRefacturation(models.Model):
     """Refacturation Enedis (#8 / ADR 0009 ; renommée #38 — cf. CONTEXT.md).
 
-    En-cours refacturable d'origine Enedis que le fournisseur refacture au·à la
-    souscripteur·rice. Deux *natures* (prestation taxée / indemnité hors champ TVA)
-    qui, avec le tarif solidaire, choisissent le *Produit de facturation* (ADR 0013).
+    En-cours que la prochaine Facture de la souscription rassemble. Trois
+    *natures* : prestation taxée et indemnité hors champ TVA viennent d'Enedis
+    (electricore) ; le geste commercial en euros (#407) se saisit à la main. Avec
+    le tarif solidaire, la nature choisit le *Produit de facturation* (ADR 0013).
     Indépendante de la Période : `facture_id` NULL = file « à refacturer » ; il est
     posé quand une Facture la rassemble (lien côté refacturation, ADR 0004).
     """
@@ -38,10 +39,19 @@ class SouscriptionRefacturation(models.Model):
         'souscription.souscription', required=True, ondelete='cascade', string='Souscription'
     )
     pdl = fields.Char(string='PDL')
-    reference = fields.Char(string='Référence (electricore)', required=True)
+    # Référence de contenu pour ce qui vient d'electricore ; un geste saisi à la
+    # main prend le numéro suivant de sa séquence.
+    reference = fields.Char(
+        string='Référence',
+        required=True,
+        copy=False,
+        default=lambda self: self.env['ir.sequence'].next_by_code('souscription.refacturation.geste'),
+    )
     code_enedis = fields.Char(string='Code Enedis')
     libelle = fields.Char(string='Libellé', required=True)
-    prix = fields.Float(string='Prix (€)', help='Prix de refacturation ; peut être négatif (avoir/pénalité).')
+    prix = fields.Float(
+        string='Prix HT (€)', help='Négatif : déduit de la facture (geste commercial, pénalité due par Enedis).'
+    )
     quantite = fields.Float(string='Quantité', default=1.0)
 
     # Régime de TVA porté par la *nature*, pas par un taux par presta (ADR 0009 §5).
@@ -53,6 +63,7 @@ class SouscriptionRefacturation(models.Model):
         [
             ('prestation', 'Prestation (TVA)'),
             ('indemnite', 'Indemnité (sans TVA)'),
+            ('geste', 'Geste commercial'),
         ],
         string='Nature',
         default='prestation',
@@ -61,7 +72,7 @@ class SouscriptionRefacturation(models.Model):
 
     # Mise en attente manuelle par le·la facturiste sur un doute (ADR 0012) :
     # opt-out de la facturation automatique. Tant que coché et non facturée, la
-    # prestation est exclue de creer_factures() (cf. _facturer_refacturations).
+    # prestation reste en file (cf. souscription.periode._facturer).
     en_attente = fields.Boolean(string='En attente', default=False)
 
     # État dérivé pour le groupage/les stats de l'écran de vérification (ADR 0012).
@@ -72,7 +83,6 @@ class SouscriptionRefacturation(models.Model):
         [
             ('a_refacturer', 'À refacturer'),
             ('en_attente', 'En attente'),
-            ('facturee', 'Facturée'),
             ('emise', 'Émise'),
         ],
         string='État',
@@ -80,11 +90,11 @@ class SouscriptionRefacturation(models.Model):
         store=True,
     )
 
-    @api.depends('facture_id', 'facture_id.state', 'en_attente')
+    @api.depends('facture_id', 'en_attente')
     def _compute_etat(self):
         for presta in self:
             if presta.facture_id:
-                presta.etat = 'emise' if presta.facture_id.state == 'posted' else 'facturee'
+                presta.etat = 'emise'
             elif presta.en_attente:
                 presta.etat = 'en_attente'
             else:
@@ -203,13 +213,6 @@ class SouscriptionRefacturation(models.Model):
         de la souscription fautive, au point d'échec (#341, ADR 0036 décision
         8a), en plus du log (trace complète pour l'outillage).
 
-        Régénération au fil de l'eau (#267, point d'entrée (c)) : une fois le
-        lot inséré, les brouillons mensuels non émis des souscriptions
-        touchées sont recomposés (`_recomposer_brouillons_mensuels`) — la
-        re-génération à l'émission (#266) suffit déjà à la conformité du
-        document final, mais le·la facturiste doit voir la nouvelle
-        Refacturation rassemblée AVANT d'émettre, pas seulement après.
-
         Returns:
             tuple[list[str], list[str], list[str]] : `(creees, ignorees,
             erreurs)`, trois listes de libellés (référence de la ligne).
@@ -223,7 +226,6 @@ class SouscriptionRefacturation(models.Model):
             for s in self.env['souscription.souscription'].search([('ref_situation_contractuelle', 'in', list(rscs))])
         }
         creees, ignorees, erreurs = [], [], []
-        souscriptions_touchees = set()
         for ligne in lignes:
             if ligne['reference'] in existantes:
                 continue
@@ -235,7 +237,6 @@ class SouscriptionRefacturation(models.Model):
                 with self.env.cr.savepoint():
                     self.create(self._vals_prestation(ligne, souscription))
                 creees.append(ligne['reference'])
-                souscriptions_touchees.add(souscription.id)
             except Exception as exc:
                 _logger.warning('Sync prestation %s : échec, ligne sautée.', ligne.get('reference'), exc_info=True)
                 souscription.message_post(
@@ -252,31 +253,7 @@ class SouscriptionRefacturation(models.Model):
                         souscription.id,
                     )
                 )
-        self._recomposer_brouillons_mensuels(souscriptions_touchees)
         return creees, ignorees, erreurs
-
-    def _recomposer_brouillons_mensuels(self, souscription_ids):
-        """Recompose les brouillons mensuels (source Période, pas
-        Régularisation) NON ÉMIS des souscriptions dont une nouvelle
-        Refacturation vient d'être insérée (#267, point d'entrée (c)) — pour
-        que le·la facturiste voie tout de suite la ligne rassemblée sur le
-        document qu'il·elle s'apprête à émettre. Aucun effet sur une facture
-        déjà émise (filtre `state == 'draft'`) : la re-génération à
-        l'émission (#266) reste le filet de sécurité final.
-
-        Point d'entrée (c) : carte complète des 5 points d'entrée dans la
-        bannière « Régénération au fil de l'eau » de `account_move.py`."""
-        if not souscription_ids:
-            return
-        brouillons = self.env['account.move'].search(
-            [
-                ('souscription_id', 'in', list(souscription_ids)),
-                ('state', '=', 'draft'),
-                ('periode_id', '!=', False),
-            ]
-        )
-        for move in brouillons:
-            move._recomposer_lignes_generees()
 
     @api.model
     def _vals_prestation(self, ligne, souscription):
@@ -311,12 +288,6 @@ class SouscriptionRefacturation(models.Model):
         choisi par la *nature* et le *tarif solidaire* de la souscription : il
         porte le compte + la TVA (ADR 0009 §5, ADR 0013). La ligne ne surcharge
         que libellé/prix/quantité. Ne crée aucun `account.move`.
-
-        Porte `souscription_ligne_generee = True` (#266, ADR 0014 amendé) :
-        une Refacturation rassemblée est TOUJOURS une ligne générée, jamais
-        une retouche manuelle — posé ici, une fois pour toutes, que le
-        rassemblement se fasse à la création (`souscription._facturer_refacturations`)
-        ou à la re-génération de l'émission (`account.move._composer_lignes_generees`).
         """
         self.ensure_one()
         produit = self.env['souscription.produit'].produit_refacturation(
@@ -330,31 +301,16 @@ class SouscriptionRefacturation(models.Model):
                 'name': self.libelle,
                 'quantity': self.quantite,
                 'price_unit': self.prix,
-                'souscription_ligne_generee': True,
             },
         )
 
     def _composer_lignes_groupees(self):
-        """Compose les lignes de CE recordset rassemblé, précédées d'UNE
-        section « Prestations Enedis » (#279) — langue client, indemnités
-        comprises (la distinction fiscale reste portée par les produits, ADR
-        0009 §5 / ADR 0013). Vide si le recordset est vide : pas de section
-        sans presta à rassembler.
-
-        Point d'entrée unique appelé par les deux chemins de rassemblement
-        (création : `souscription._facturer_refacturations`, re-génération à
-        l'émission : `account.move._composer_lignes_generees`) — un seul
-        endroit pose la section, jamais dupliquée.
-
-        La section porte `souscription_ligne_generee = True` explicitement,
-        comme les sections Abonnement/Énergie (`souscription_periode.
-        _composer_lignes`) : une ligne générée, supprimée/recomposée par la
-        recompose préservante (#266)."""
-        if not self:
-            return []
-        section = (
-            0,
-            0,
-            {'display_type': 'line_section', 'name': 'Prestations Enedis', 'souscription_ligne_generee': True},
-        )
-        return [section] + [presta._composer_ligne() for presta in self]
+        """Lignes de CE recordset, sous une section par origine, en langue client :
+        ce qui vient d'Enedis (#279, indemnités comprises), puis les gestes."""
+        gestes = self.filtered(lambda r: r.nature == 'geste')
+        lignes = []
+        for titre, groupe in (('Prestations Enedis', self - gestes), ('Gestes commerciaux', gestes)):
+            if groupe:
+                lignes.append((0, 0, {'display_type': 'line_section', 'name': titre}))
+                lignes += [refacturation._composer_ligne() for refacturation in groupe]
+        return lignes

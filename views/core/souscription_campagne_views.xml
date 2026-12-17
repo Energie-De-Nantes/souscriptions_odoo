@@ -33,11 +33,12 @@
                        invisible="type_etape != 'derive' and code != 'preparer_prelevements'"/>
                 <field name="fait" widget="boolean" readonly="1"/>
                 <!-- Étapes dérivées/action (#158) : un seul bouton générique qui
-                     dispatche vers l'action de la Campagne (pull/sync/créer/émettre).
+                     dispatche vers l'action de la Campagne (pull/sync/facturer).
                      Seules les portes se valident via la case `valide` ci-dessus ;
                      sync F15 (action) est « faite » dès sa demande (`demande`).
-                     Émettre factures (#326, ADR 0035) : le clic pose l'intention
-                     et déclenche le cron de vidange — rend la main immédiatement. -->
+                     Facturer et régulariser (ADR 0035) : le clic pose l'intention et
+                     rend la main, `en_cours` retombe à la fin du travail. -->
+                <field name="en_cours" widget="boolean" readonly="1" invisible="not en_cours"/>
                 <button name="action_executer" type="object" string="Lancer"
                         class="btn-link" invisible="type_etape == 'porte'"/>
                 <button name="action_drill_down" type="object" string="Voir" icon="search"/>
@@ -52,7 +53,7 @@
             <form string="Campagne de facturation">
                 <sheet>
                     <!-- Bandeau de stats natif (#301) : stat buttons standard Odoo, pas de
-                         CSS custom. Entonnoir (à tirer/à facturer/facturées/émises) en
+                         CSS custom. Entonnoir (à tirer/à facturer/à la main/émises) en
                          buckets EXACTS (#301, _souscriptions_par_bucket) — à ne pas
                          confondre avec le reste-à-faire CUMULATIF de la matrice des étapes
                          ci-dessous (#157). Remplace le groupe « Factures du mois ». -->
@@ -69,11 +70,11 @@
                         <button class="oe_stat_button" type="object" name="action_drill_down_a_la_main" icon="pan_tool">
                             <field name="nb_a_la_main" widget="statinfo" string="À la main"/>
                         </button>
-                        <button class="oe_stat_button" type="object" name="action_drill_down_facturees" icon="edit_square">
-                            <field name="nb_facturees_brouillon" widget="statinfo" string="Facturées"/>
-                        </button>
                         <button class="oe_stat_button" type="object" name="action_drill_down_emises" icon="check_circle" icon_class="oi-filled">
                             <field name="nb_emises_bucket" widget="statinfo" string="Émises"/>
+                        </button>
+                        <button class="oe_stat_button" type="object" name="action_drill_down_a_envoyer" icon="send">
+                            <field name="nb_a_envoyer" widget="statinfo" string="À envoyer"/>
                         </button>
                         <button class="oe_stat_button" type="object" name="action_drill_down_total_emis" icon="euro">
                             <div class="o_stat_info">
@@ -143,7 +144,7 @@
                 <!-- Journal de campagne (#366) : `mail.thread` seul (pas
                      `mail.activity.mixin`) — reçoit le récapitulatif de
                      chaque fin de passe (les trois pulls, régulariser les
-                     clôtures, les deux vidanges, l'amorçage). Les notes de
+                     clôtures, la facturation, l'amorçage). Les notes de
                      campagne (#159, onglet ci-dessus) restent le modèle
                      dédié pour « à reporter »/chaînage, inchangées. -->
                 <chatter open_attachments="True"/>

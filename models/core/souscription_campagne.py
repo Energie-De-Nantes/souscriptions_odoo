@@ -12,13 +12,14 @@ Le catalogue `ETAPES_CAMPAGNE` est l'**interface complète du DAG** (#342, ADR
 absente = défaut — le moteur ci-dessous est générique, zéro branche
 `if self.code == ...`. Les six tables satellites que cette tranche absorbe :
 cible de statut (`cible_statut`), action du bouton (`action`), cible du
-drill-down (`drill_down`), stratégie de vidange (`vidange`), et le fait que
+drill-down (`drill_down`), travail de fond (`passage`), et le fait que
 « Préparer les prélèvements » lise un reste-à-faire qui n'est pas la
 cumulative-amont (`reste_a_faire`). Le test structurel (`tests/
 test_campagne_catalogue.py`) verrouille ce contrat : prérequis existants, ordre
 topologique, méthodes présentes, clés inconnues refusées.
 """
 
+import logging
 import time
 
 from babel.dates import format_date
@@ -27,6 +28,9 @@ from markupsafe import Markup, escape
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 from odoo.tools import is_html_empty
+from psycopg2 import OperationalError
+
+_logger = logging.getLogger(__name__)
 
 # Catalogue des étapes (#156, ADR 0025 §1 ; #342, ADR 0036 décision 9) : le DAG
 # est déclaré en code, pas de modèle de configuration ni de moteur de workflow.
@@ -77,13 +81,9 @@ from odoo.tools import is_html_empty
 # « Voir » ; absente = dispatch par défaut (reste-à-faire souscriptions pour
 # une étape 'derive', périmètre facturable sinon).
 #
-# vidange : présente seulement sur les deux étapes en tâche de fond (#326/
-# #327, ADR 0035) — stratégie (liste de travail, action unitaire — le même nom
-# de méthode que le lot appelle sur N enregistrements ou sur 1, idiome
-# recordset natif —, libellé d'échec, libellé de réussite, source des
-# réussites pour la notification de fin) lue par
-# `SouscriptionCampagneEtape._vidanger_un_paquet` (générique, ADR 0036
-# décision 9).
+# passage : présente seulement sur les étapes en tâche de fond (#407, ADR 0035
+# amendé) : nom de la méthode de la Campagne que le cron rappelle tant que
+# l'étape est `en_cours`, au nom de la personne qui a cliqué.
 #
 # amorcage (#342, ADR 0036 décisions 3-4 et 9) : nom de la méthode-données du
 # pull, portée par la Campagne — présence de la clé = étape machine-runnable.
@@ -149,72 +149,6 @@ ETAPES_CAMPAGNE = {
         'phase': 'verifier',
         'drill_down': '_drill_down_ecran_refacturations',
     },
-    # Tâche de fond (#327, ADR 0035 — second client du harnais posé en #326
-    # pour `emettre_factures`) : le bouton POSE l'intention (`demande`) et
-    # déclenche son propre `ir.cron` — il ne crée plus les factures
-    # lui-même. Même lecture de `fait` que les autres étapes 'derive'
-    # (`nb_reste_a_faire == 0`, inchangé) : `demande` ne sert PAS à lire
-    # « fait », il sert à la vidange (cf.
-    # SouscriptionCampagneEtape._vidanger_un_paquet, partagée avec
-    # `emettre_factures`).
-    'creer_factures': {
-        'label': 'Créer factures',
-        'type': 'derive',
-        'prerequis': ('verif_periodes', 'verif_refacturations'),
-        'phase': 'facturer',
-        # gate dure (#342, ADR 0036 décision 11) : objet même des deux vérifs
-        # qui la précèdent — les franchir SANS avoir vérifié romprait le sens
-        # de la porte.
-        'gate': 'dure',
-        'cible_statut': 'facturee',
-        'action': 'action_creer_factures',
-        'drill_down': '_drill_down_factures_du_mois',
-        'vidange': {
-            'liste_travail': '_souscriptions_a_facturer_du_mois',
-            'action': 'creer_factures',
-            'ok': '_souscriptions_facturees_ou_emises_du_mois',
-            'message_echec': 'Création de facture impossible',
-            'libelle_reussite': 'Créées',
-        },
-    },
-    # Porte manuelle (#287, ADR 0025 §2 — même grain que les vérifs) : la
-    # fenêtre du geste commercial (CONTEXT.md « Geste commercial », ADR 0032)
-    # se referme consciemment ici, AVANT le gel irréversible de l'émission —
-    # aucun reste-à-faire (pas de signal dérivé), aucune action, son « Voir »
-    # ouvre les mêmes factures du mois que Créer/Émettre (#282).
-    'gestes_commerciaux': {
-        'label': 'Gestes commerciaux',
-        'type': 'porte',
-        'prerequis': ('creer_factures',),
-        'phase': 'facturer',
-        'drill_down': '_drill_down_factures_du_mois',
-    },
-    # Tâche de fond (#326, ADR 0035 — premier client du harnais, rejoint par
-    # `creer_factures` en #327) : le bouton POSE l'intention (`demande` sur
-    # la ligne d'étape) et déclenche `ir.cron` — il ne poste plus les
-    # factures lui-même. `fait` reste dérivé de `nb_reste_a_faire == 0`
-    # (type 'derive', inchangé) : `demande` ne sert PAS à lire « fait », il
-    # sert à la vidange à savoir qu'il reste un travail à reprendre (cf.
-    # SouscriptionCampagneEtape._vidanger_un_paquet).
-    'emettre_factures': {
-        'label': 'Émettre factures',
-        'type': 'derive',
-        'prerequis': ('creer_factures', 'gestes_commerciaux'),
-        'phase': 'facturer',
-        # gate dure (#342, ADR 0036 décision 11) : objet même de la vérif —
-        # émettre gèle définitivement, jamais sans porte franchie.
-        'gate': 'dure',
-        'cible_statut': 'emise',
-        'action': 'action_emettre_factures',
-        'drill_down': '_drill_down_factures_du_mois',
-        'vidange': {
-            'liste_travail': '_factures_brouillon_du_mois',
-            'action': 'action_post',
-            'ok': '_factures_postees_du_mois',
-            'message_echec': 'Émission impossible',
-            'libelle_reussite': 'Émises',
-        },
-    },
     # Porte manuelle, TROISIÈME racine du DAG — aucun prérequis, comme
     # `pull_sorties_c15`/`sync_f15` (#314, ADR 0034 amendée « Le marketing
     # gate la facturation, délibérément »). Le type est dicté par le
@@ -226,68 +160,47 @@ ETAPES_CAMPAGNE = {
     # pas une écriture : la valider avec une lettre vide (`campagne.
     # lettre_mois` falsy) est parfaitement légitime, aucune garde ne le
     # lie. Racine sans prérequis parce que l'éditorial ne dépend d'aucune
-    # donnée de facturation — l'analogue direct déjà en place est
-    # `gestes_commerciaux` (porte sans reste-à-faire dont la fenêtre se
-    # referme consciemment avant un acte irréversible).
+    # donnée de facturation.
     'mot_du_mois': {
         'label': 'Mot du mois',
         'type': 'porte',
         'prerequis': (),
         'phase': 'facturer',
     },
-    # L'envoi des factures mensuelles rentre dans le DAG (#314) : jusqu'ici
-    # l'étape hors DAG que le·la Facturiste faisait à la main depuis une
-    # liste de factures. « Fait »/reste-à-faire dérivés d'`is_move_sent` —
-    # champ NATIF d'`account.move` — donc ZÉRO champ ajouté (esprit ADR 0025
-    # §2 : « aucun drapeau de vérification sur les Périodes »). Reste-à-faire
-    # = factures POSTÉES du mois pas encore envoyées
-    # (`_factures_a_envoyer_du_mois`, pas `cible_statut` : le statut de
-    # facturation `_STATUTS_ORDONNES` s'arrête à « émise », il n'a pas de
-    # palier « envoyée » — même raison que `preparer_prelevements`, seule
-    # autre étape à porter `reste_a_faire` plutôt que `cible_statut`).
-    # Idempotent par construction, SANS état de retry dédié : les échecs
-    # restent non envoyés (`is_move_sent` ne bascule jamais sans PDF/pièce
-    # jointe liée avec succès, cf. `_link_invoice_documents` côté Odoo) et
-    # sont repris au clic suivant — même raisonnement que le filtre `draft`
-    # d'`emettre_factures`.
-    #
-    # Portée volontairement celle de `_factures_du_mois()` (périodes
-    # `mois == self.mois`) — donc les MENSUELLES seulement : une facture de
-    # régularisation ne porte jamais `periode_id` (CONTEXT.md « Régularisation
-    # (solde) »), elle n'apparaît donc jamais ici, sans cas particulier.
-    #
-    # Gate DURE (#342, ADR 0036 décision 11) : émettre est le gel comptable
-    # (ADR 0032), envoyer est de la communication — deux irréversibilités de
-    # nature différente qui restent deux étapes distinctes plutôt que
-    # fusionnées (une adresse mail invalide ne doit jamais pouvoir faire
-    # échouer, ni a fortiori faire rollback, le gel comptable d'un lot
-    # entier, cf. #268).
-    'envoyer_factures': {
-        'label': 'Envoyer factures',
+    # UNE étape (#407) : créer, émettre et envoyer, contrat par contrat, en tâche
+    # de fond. Gate dure : émettre gèle définitivement et le mail part avec le mot du
+    # mois, donc les trois portes d'abord. « Fait » = tout le périmètre est émis. Une
+    # facture émise mais pas partie (adresse absente, refus du serveur) ne retient
+    # pas le mois : elle se compte dans la tuile « À envoyer », relancer l'étape la
+    # renvoie.
+    'facturer': {
+        'label': 'Facturer',
         'type': 'derive',
-        'prerequis': ('emettre_factures', 'mot_du_mois'),
+        'prerequis': ('verif_periodes', 'verif_refacturations', 'mot_du_mois'),
         'phase': 'facturer',
         'gate': 'dure',
-        'reste_a_faire': '_factures_a_envoyer_du_mois',
-        'action': 'action_envoyer_factures',
+        'cible_statut': 'emise',
+        'action': 'action_facturer',
+        'passage': '_passer_facturation',
         'drill_down': '_drill_down_factures_du_mois',
     },
     'regulariser_clotures': {
         'label': 'Régulariser les clôtures',
         'type': 'action',
-        'prerequis': ('emettre_factures',),
+        'prerequis': ('facturer',),
         'phase': 'solder',
         # gate absente = douce (#342, ADR 0036 décision 11) : le garde-fou
         # par unité (une clôture pas encore facturée est ignorée ce passage,
-        # cf. action_regulariser_clotures) est plus fin que l'arête — la
+        # cf. souscription._regulariser_cloture) est plus fin que l'arête — la
         # durcir bloquerait les clôtures saines sur un échec d'émission
         # tiers.
         'action': 'action_regulariser_clotures',
+        'passage': '_passer_clotures',
     },
     'preparer_prelevements': {
         'label': 'Préparer les prélèvements',
         'type': 'action',
-        'prerequis': ('emettre_factures',),
+        'prerequis': ('facturer',),
         'phase': 'solder',
         # gate dure (#342, ADR 0036 décision 11) : protège d'un batch SEPA
         # incomplet lancé avant que les factures du mois ne soient toutes
@@ -313,7 +226,7 @@ CLES_CATALOGUE_CONNUES = frozenset(
         'reste_a_faire',
         'action',
         'drill_down',
-        'vidange',
+        'passage',
         'amorcage',
     }
 )
@@ -387,13 +300,12 @@ class SouscriptionCampagneFacturation(models.Model):
     # _compute_lettre_du_mois) — la campagne ne pousse rien.
     lettre_mois = fields.Html(string='Lettre du mois')
 
-    # Décompte factures créées/émises du mois (#157) : dérivé, non stocké — cf.
+    # Décompte des factures émises du mois (#157) : dérivé, non stocké — cf.
     # _factures_du_mois().
-    nb_factures_creees = fields.Integer(string='Factures créées', compute='_compute_stats_factures')
-    nb_factures_emises = fields.Integer(string='Factures émises', compute='_compute_stats_factures')
+    nb_factures_emises = fields.Integer(string='Factures émises', compute='_compute_stats_bandeau')
 
     # --- Bandeau de stats natif (#301) : buckets EXACTS du statut de
-    # facturation par souscription — Périmètre = somme des quatre buckets, une
+    # facturation par souscription — Périmètre = somme des buckets, une
     # souscription dans EXACTEMENT un bucket (cf. _souscriptions_par_bucket),
     # à l'inverse du reste-à-faire CUMULATIF amont de la matrice des étapes
     # (#157, _reste_a_faire), qui garde sa sémantique propre et n'est pas
@@ -402,9 +314,9 @@ class SouscriptionCampagneFacturation(models.Model):
     nb_perimetre = fields.Integer(string='Périmètre', compute='_compute_stats_bandeau')
     nb_a_tirer = fields.Integer(string='À tirer', compute='_compute_stats_bandeau')
     nb_a_facturer = fields.Integer(string='À facturer', compute='_compute_stats_bandeau')
-    nb_facturees_brouillon = fields.Integer(string='Facturées', compute='_compute_stats_bandeau')
     nb_a_la_main = fields.Integer(string='À la main', compute='_compute_stats_bandeau')
     nb_emises_bucket = fields.Integer(string='Émises', compute='_compute_stats_bandeau')
+    nb_a_envoyer = fields.Integer(string='À envoyer', compute='_compute_stats_bandeau')
     total_emis_ttc = fields.Monetary(
         string='Total émis TTC', compute='_compute_stats_bandeau', currency_field='currency_id'
     )
@@ -560,14 +472,9 @@ class SouscriptionCampagneFacturation(models.Model):
 
     def _statut_facturation(self, souscription):
         """Statut de facturation dérivé de `(souscription, mois de la
-        campagne)` — à tirer / à facturer / facturée / émise (#157). Aucun
+        campagne)` — à tirer / à facturer / émise (#157). Aucun
         champ stocké : rejoué à chaque appel depuis
-        `souscription.periode.mois`/`facture_id`/`facture_state`.
-
-        ponytail: vocabulaire PRD tel quel (à tirer/à facturer/facturée/
-        émise) — l'alignement avec le vocabulaire prod sale_order.invoice_status
-        demande l'inspection via l'odoo MCP (indisponible en sandbox) ;
-        follow-up possible si besoin de convergence de vocabulaire un jour.
+        `souscription.periode.mois`/`facture_id`.
         """
         self.ensure_one()
         periode = self.env['souscription.periode'].search(
@@ -582,25 +489,20 @@ class SouscriptionCampagneFacturation(models.Model):
         # Période d'ouverture (#107, ADR 0023 décision 3) : facture legacy déjà
         # créée ET émise dans l'ancien système (Odoo 17), sans account.move ici
         # (`facture_id` restera vide, ADR 0004). Statut terminal — sinon elle
-        # reste comptée « à facturer » à vie, comme `creer_factures()` le sait
-        # déjà côté action (#284) mais le compteur dérivé l'ignorait.
+        # reste comptée « à facturer » à vie (#284).
         if periode.facture_legacy_ref:
             return 'emise'
         # Hors du cycle (#405) : ni reste-à-faire, ni obstacle pour les autres.
         if periode.a_la_main:
             return 'a_la_main'
-        if not periode.facture_id:
-            return 'a_facturer'
-        return 'emise' if periode.facture_state == 'posted' else 'facturee'
+        return 'emise' if periode.facture_id else 'a_facturer'
 
     # Statuts de facturation, dans l'ordre du cycle (#157). Le reste-à-faire
     # d'une étape dérivée = toutes les souscriptions pas encore parvenues au
     # statut *cible* de l'étape (cumulatif amont), pas seulement celles dans le
     # bucket juste avant : sinon une étape aval lit « fait » (reste 0) tant que
-    # rien n'a atteint sa file — « émettre » se marquait faite alors que
-    # « créer » avait encore tout son backlog (aucune facture créée => 0
-    # souscription en « facturée » => reste 0).
-    _STATUTS_ORDONNES = ('a_tirer', 'a_facturer', 'facturee', 'emise')
+    # rien n'a atteint sa file.
+    _STATUTS_ORDONNES = ('a_tirer', 'a_facturer', 'emise')
 
     def _reste_a_faire(self, code):
         """Souscriptions restantes pour l'étape dérivée `code` (#157) — toutes
@@ -621,17 +523,10 @@ class SouscriptionCampagneFacturation(models.Model):
         return cibles.filtered(lambda s: self._statut_facturation(s) in pas_encore)
 
     def _factures_du_mois(self):
-        """Factures (account.move) des périodes du mois de la campagne."""
+        """Factures des périodes du mois de la campagne — toutes émises (#407)."""
         self.ensure_one()
         periodes = self.env['souscription.periode'].search([('mois', '=', self.mois), ('facture_id', '!=', False)])
         return periodes.facture_id
-
-    @api.depends('mois')
-    def _compute_stats_factures(self):
-        for campagne in self:
-            factures = campagne._factures_du_mois()
-            campagne.nb_factures_creees = len(factures)
-            campagne.nb_factures_emises = len(factures.filtered(lambda f: f.state == 'posted'))
 
     @api.depends('mois')
     def _compute_currency_id(self):
@@ -659,51 +554,24 @@ class SouscriptionCampagneFacturation(models.Model):
             buckets[self._statut_facturation(souscription)] |= souscription
         return buckets
 
-    # --- Listes de travail de la vidange (#342, ADR 0036 décision 9 — clé
-    # `vidange.liste_travail`/`vidange.ok` du catalogue) : nommées par la
-    # Campagne, lues génériquement par `SouscriptionCampagneEtape` (liste
-    # complète, non limitée — l'appelant tranche `[:limit]`). Remplacent les
-    # anciennes branches `if self.code == 'creer_factures'` de
-    # `_liste_de_travail`/`_compter_liste_de_travail`/`_notifier_fin`. ---
-
-    def _souscriptions_a_facturer_du_mois(self):
-        """Travail restant pour « Créer factures » : le bucket EXACT « à
-        facturer » (#301) — pas le reste-à-faire cumulatif (une souscription
-        encore « à tirer », sans Période, n'est pas du travail pour CETTE
-        étape)."""
+    def _factures_a_envoyer(self):
+        """Émises mais pas parties : pas d'adresse, refus du serveur mail, ou envoi
+        encore en cours. Mois en retard compris, puisque « Facturer » les émet ici.
+        `is_move_sent` natif, tenu à jour par `account.move.send`."""
         self.ensure_one()
-        return self._souscriptions_par_bucket()['a_facturer']
-
-    def _souscriptions_facturees_ou_emises_du_mois(self):
-        """Réussites de « Créer factures » pour la notification de fin :
-        toute souscription déjà parvenue à « facturée » ou « émise »."""
-        self.ensure_one()
-        buckets = self._souscriptions_par_bucket()
-        return buckets['facturee'] | buckets['emise']
-
-    def _factures_brouillon_du_mois(self):
-        """Travail restant pour « Émettre factures » : les brouillons du
-        mois."""
-        self.ensure_one()
-        return self._factures_du_mois().filtered(lambda f: f.state == 'draft' and not f.periode_id.a_la_main)
-
-    def _factures_postees_du_mois(self):
-        """Réussites de « Émettre factures » pour la notification de fin :
-        les factures du mois déjà postées."""
-        self.ensure_one()
-        return self._factures_du_mois().filtered(lambda f: f.state == 'posted')
-
-    def _factures_a_envoyer_du_mois(self):
-        """Reste-à-faire d'« Envoyer factures » (#314) : les factures POSTÉES
-        du mois pas encore envoyées — `is_move_sent` natif d'`account.move`,
-        zéro champ ajouté. Un brouillon n'est jamais dans la portée (l'envoi
-        suit le gel comptable, jamais l'inverse) ; une facture de
-        régularisation non plus (`_factures_du_mois()` ne rassemble que les
-        factures rattachées à une `souscription.periode` du mois, régies par
-        `periode_id` — une régularisation n'en porte jamais, CONTEXT.md
-        « Régularisation (solde) »)."""
-        self.ensure_one()
-        return self._factures_du_mois().filtered(lambda f: f.state == 'posted' and not f.is_move_sent)
+        return (
+            self.env['account.move']
+            .search(
+                [
+                    ('periode_id.mois', '<=', self.mois),
+                    ('move_type', '=', 'out_invoice'),
+                    ('state', '=', 'posted'),
+                    ('is_move_sent', '=', False),
+                    ('origine_legacy', '=', False),
+                ]
+            )
+            .filtered(lambda f: f.periode_id.facture_id == f)
+        )
 
     @api.depends('mois')
     def _compute_stats_bandeau(self):
@@ -711,12 +579,13 @@ class SouscriptionCampagneFacturation(models.Model):
             buckets = campagne._souscriptions_par_bucket()
             campagne.nb_a_tirer = len(buckets['a_tirer'])
             campagne.nb_a_facturer = len(buckets['a_facturer'])
-            campagne.nb_facturees_brouillon = len(buckets['facturee'])
             campagne.nb_a_la_main = len(buckets['a_la_main'])
             campagne.nb_emises_bucket = len(buckets['emise'])
             campagne.nb_perimetre = sum(len(bucket) for bucket in buckets.values())
-            factures_emises = campagne._factures_du_mois().filtered(lambda f: f.state == 'posted')
-            campagne.total_emis_ttc = sum(factures_emises.mapped('amount_total'))
+            campagne.nb_a_envoyer = len(campagne._factures_a_envoyer())
+            factures = campagne._factures_du_mois()
+            campagne.nb_factures_emises = len(factures)
+            campagne.total_emis_ttc = sum(factures.mapped('amount_total'))
 
     # --- Drill-down des tuiles du bandeau (#301) : chaque tuile ouvre la
     # liste filtrée exacte qu'elle affiche — un helper générique par nature de
@@ -751,24 +620,26 @@ class SouscriptionCampagneFacturation(models.Model):
         action['domain'] = [('a_la_main', '=', True), ('mois', '=', self.mois)]
         return action
 
-    def action_drill_down_facturees(self):
-        self.ensure_one()
-        return self._action_liste_souscriptions(self._souscriptions_par_bucket()['facturee'], _('Facturées'))
-
     def action_drill_down_emises(self):
         self.ensure_one()
         return self._action_liste_souscriptions(self._souscriptions_par_bucket()['emise'], _('Émises'))
 
-    def action_drill_down_total_emis(self):
-        self.ensure_one()
-        factures = self._factures_du_mois().filtered(lambda f: f.state == 'posted')
+    def _action_liste_factures(self, factures, label):
         return {
             'type': 'ir.actions.act_window',
-            'name': _('Total émis'),
+            'name': label,
             'res_model': 'account.move',
             'view_mode': 'list,form',
             'domain': [('id', 'in', factures.ids)],
         }
+
+    def action_drill_down_total_emis(self):
+        self.ensure_one()
+        return self._action_liste_factures(self._factures_du_mois(), _('Total émis'))
+
+    def action_drill_down_a_envoyer(self):
+        self.ensure_one()
+        return self._action_liste_factures(self._factures_a_envoyer(), _('À envoyer'))
 
     # --- Préparer les prélèvements (#186, PRD #183) : domaine partagé entre
     # le bouton (toutes périodes) et le signal dérivé « fait » (mois de la
@@ -848,7 +719,7 @@ class SouscriptionCampagneFacturation(models.Model):
     # --- Journal de campagne (#366) : « toute fin de passe poste son
     # récapitulatif au journal » — un seul point d'écriture, appelé depuis
     # chaque seam de fin de passe (les trois pulls, régulariser les
-    # clôtures, les deux vidanges, l'amorçage), zéro branche
+    # clôtures, la facturation, l'amorçage), zéro branche
     # `if self.code == ...` (esprit ADR 0036 décision 9). Le toast/bus reste
     # partout la trace éphémère inchangée ; ceci est la trace durable qui
     # les complète — jamais les remplace.
@@ -858,7 +729,7 @@ class SouscriptionCampagneFacturation(models.Model):
         (`message_post` par défaut) — signée par l'utilisateur COURANT de
         `self.env`, jamais réécrit ici : chaque appelant a déjà posé la
         bonne identité en amont (bouton : l'utilisateur qui clique ;
-        vidange/amorçage : `with_user(demande_par_id)`/`with_user(create_uid)`,
+        tâche de fond/amorçage : `with_user(demande_par_id)`/`with_user(create_uid)`,
         ADR 0035/0036) — jamais l'utilisateur technique du cron.
 
         Args:
@@ -868,10 +739,8 @@ class SouscriptionCampagneFacturation(models.Model):
             erreurs: liste optionnelle de triplets `(libellé, res_model,
                 res_id)` (#366) — un lien HTML par erreur vers
                 l'enregistrement fautif (`_get_html_link`, idiome natif
-                mail). Absente/vide pour les passages qui n'en ont pas
-                besoin (régulariser les clôtures, les deux vidanges : le
-                drill-down et le chatter de l'unité fautive suffisent déjà,
-                ADR 0036 décision 8a).
+                mail). Absente pour la facturation : la pile « À la main »
+                porte déjà chaque échec.
         """
         self.ensure_one()
         puces = Markup('').join(Markup('<li>%s</li>') % escape(str(compte)) for compte in comptes)
@@ -916,71 +785,41 @@ class SouscriptionCampagneFacturation(models.Model):
         return self.env['souscription.souscription']._toast_sorties_c15(ecrites, corrigees, inchangees, erreurs)
 
     def action_regulariser_clotures(self):
-        """Étape de fin de campagne (#248, ADR 0031 décision 4) : émet la
-        Régularisation de clôture — une Régularisation **ordinaire** (mêmes
-        candidats, ADR 0030) — de chaque Souscription actuellement
-        `en_attente_cloture`. Cible la file d'ATTENTE (l'état, CONTEXT.md
-        « En instance / En service / En attente de clôture / Résiliée »),
-        pas le seul périmètre de ce mois : la file est auto-cicatrisante,
-        comme le pull des sorties — une clôture ratée un mois ressort au
-        passage suivant.
-
-        Skip-and-report par souscription (ADR 0011) : une Période de clôture
-        pas encore facturée (mensuelles pas encore émises) est ignorée ce
-        passage, retentée au suivant ; une Régularisation sans écart (rien à
-        solder ce tour-ci) est laissée en brouillon vide, jamais facturée
-        (`_creer_facture` refuserait une Régularisation sans ligne) — ni
-        erreur, ni notification bloquante, l'état `en_attente_cloture`
-        persiste jusqu'à ce qu'un écart apparaisse. Une erreur de calcul sur
-        une souscription n'interrompt pas le lot."""
+        """Étape de fin de campagne (#248, ADR 0031 décision 4) : demande le solde
+        des contrats sortis. Le travail vit dans `_passer_clotures`."""
         self.ensure_one()
-        cibles = self.env['souscription.souscription'].search([('etat', '=', 'en_attente_cloture')])
-        emises, ignorees, erreurs = [], [], []
-        for souscription in cibles:
-            periode_cloture = souscription._periode_cloture()
-            if not periode_cloture or not (periode_cloture.facture_id or periode_cloture.facture_legacy_ref):
-                ignorees.append(souscription.name)
-                continue
+        self._etape('regulariser_clotures')._demander_passage()
+
+    def _passer_clotures(self, etape):
+        """Régularise chaque contrat « en attente de clôture », tous mois
+        confondus : la file se vide d'elle-même, une clôture ratée un mois ressort au
+        suivant. Un essai par contrat et par clic, commité un par un ; une erreur
+        n'annule que le sien et part au journal avec un lien vers le contrat."""
+        souscriptions = self.env['souscription.souscription'].search([('etat', '=', 'en_attente_cloture')])
+        self.env['ir.cron']._commit_progress(remaining=len(souscriptions))
+        emises, ignorees, erreurs = 0, 0, []
+        for souscription in souscriptions:
             try:
                 with self.env.cr.savepoint():
-                    regularisation = souscription._regularisation_brouillon()
-                    regularisation._recalculer()
-                    if not regularisation.ligne_ids:
-                        ignorees.append(souscription.name)
-                        continue
-                    facture = regularisation._creer_facture()
-                    facture.action_post()
-                    emises.append(souscription.name)
+                    if souscription._regulariser_cloture():
+                        emises += 1
+                    else:
+                        ignorees += 1
+            except OperationalError:
+                raise
             except Exception as exc:
-                erreurs.append(f'{souscription.name} : {exc}')
-        self._poster_recap_journal(
-            ETAPES_CAMPAGNE['regulariser_clotures']['label'],
+                _logger.warning('Clôture de %s : échec.', souscription.name, exc_info=True)
+                erreurs.append((f'{souscription.name} : {exc}', souscription._name, souscription.id))
+            self.env['ir.cron']._commit_progress(1)
+        etape._terminer_passage(
             [
-                _('Émises : %s', len(emises)),
-                _('Ignorées (rien à solder pour le moment) : %s', len(ignorees)),
+                _('Émises : %s', emises),
+                _('Ignorées (rien à solder pour le moment) : %s', ignorees),
                 _('Erreurs : %s', len(erreurs)),
             ],
-            # Pas de liens ici (#366) : les erreurs de ce lot restent des
-            # libellés simples, pas des triplets (contrairement aux trois
-            # pulls) — le travail restant se lit déjà à la file
-            # `en_attente_cloture`, auto-cicatrisante.
+            erreurs=erreurs,
+            alerte=bool(erreurs),
         )
-        return {
-            'type': 'ir.actions.client',
-            'tag': 'display_notification',
-            'params': {
-                'title': _('Régulariser les clôtures'),
-                'message': _(
-                    'Émises : %(emises)s · Ignorées (rien à solder pour le moment) : %(ignorees)s · '
-                    'Erreurs : %(erreurs)s',
-                    emises=len(emises),
-                    ignorees=len(ignorees),
-                    erreurs=len(erreurs),
-                ),
-                'type': 'warning' if erreurs else 'success',
-                'sticky': bool(erreurs),
-            },
-        }
 
     def _pull_meta_periodes_donnees(self):
         """Méthode-données du pull des méta-périodes (#341, ADR 0036 décision
@@ -1136,7 +975,7 @@ class SouscriptionCampagneFacturation(models.Model):
         créateur — jamais l'utilisateur technique du cron (décision 7). Ne
         boucle pas (décision 4) : une campagne par appel, aucun
         re-déclenchement — le filet de sécurité quotidien du cron
-        (`interval_type`, même idiome que la vidange, ADR 0035) suffit à
+        (`interval_type`, même idiome que `_cron_travailler`, ADR 0035) suffit à
         rattraper une campagne encore en attente.
 
         Limite assumée (grill 19/07) : une campagne antérieure à #343 dont le
@@ -1222,82 +1061,50 @@ class SouscriptionCampagneFacturation(models.Model):
             'sticky': une_erreur,
         }
 
-    def action_creer_factures(self):
-        """Gated sur les deux portes de vérif (#158) : pose l'intention et
-        déclenche le cron de vidange dédié — elle ne crée plus les factures
-        elle-même (#327, ADR 0035 : second client du harnais posé en #326,
-        même bascule « le bouton demande, il ne fait plus »). Rend la main
-        immédiatement ; la vidange vit dans
-        ``SouscriptionCampagneEtape._vidanger_un_paquet`` (partagée avec
-        « émettre factures »), sous l'identité du·de la Facturiste
-        demandeur·se (``with_user(demande_par_id)``).
+    # Contrats traités par appel du cron, qui rappelle tant qu'il reste du travail
+    # (~10 appels par exécution au moins, ADR 0035). Réglage de performance.
+    _TAILLE_PAQUET = 50
 
-        Idempotent par construction, sans état de retry dédié : l'anti-
-        doublon par période déjà présent dans `creer_factures()` (une
-        souscription déjà facturée pour le mois n'est jamais refacturée)
-        fait l'idempotence — rien n'est ajouté ici, comme pour l'émission."""
+    def _souscriptions_a_facturer(self):
+        """Contrats qui ont au moins une Période à facturer, jusqu'au mois de la
+        campagne compris : les retards se rattrapent ici (`souscription._facturer`)."""
         self.ensure_one()
-        self._verifier_gate('creer_factures')
-        self._etape('creer_factures').write({'demande': True})
-        self.env.ref('souscriptions_odoo.ir_cron_vidange_creer_factures')._trigger()
+        Periode = self.env['souscription.periode']
+        periodes = Periode.search(self.env['souscription.souscription']._domaine_periodes_a_facturer(self.mois))
+        return periodes.souscription_id.filtered(lambda s: s.active and s.ref_situation_contractuelle)
 
-    def action_emettre_factures(self):
-        """Gated sur créer factures + gestes commerciaux (#158) : pose
-        l'intention et déclenche le cron de vidange — elle ne poste plus
-        les factures elle-même (#326, ADR 0035 : « le bouton demande, il ne
-        fait plus »). Rend la main immédiatement ; la vidange (paquets,
-        repli par facture #268, règle « pas de progrès », notification de
-        fin) vit dans ``SouscriptionCampagneEtape._vidanger_un_paquet``,
-        sous l'identité du·de la Facturiste qui clique
-        (``with_user(demande_par_id)``) — jamais l'utilisateur technique du
-        cron, pour que les écritures comptables restent signées par un
-        humain (ADR 0025 décision 3, amendée ADR 0035).
+    def action_facturer(self):
+        """LE bouton (#407) : demande la facturation du mois, rend la main aussitôt.
 
-        Idempotent par construction, sans état de retry dédié : le filtre
-        ``state == 'draft'`` (dans la vidange) exclut déjà les factures
-        émises — un reclic après correction de la cause d'un échec ne
-        reprend que les échecs ; un reclic sur une étape déjà terminée ne
-        trouve rien à faire. Le reste-à-faire de l'étape (#157,
-        ``_reste_a_faire``) reflète l'état réel tout seul — aucun champ de
-        progression ajouté (esprit ADR 0025)."""
+        Cliquer vaut aussi relance : les échecs précédents ont droit à un nouvel
+        essai, les factures émises mais pas parties repartent en file d'envoi. Ce qui
+        est déjà émis ou envoyé n'est jamais refait."""
         self.ensure_one()
-        self._verifier_gate('emettre_factures')
-        self._etape('emettre_factures').write({'demande': True})
-        self.env.ref('souscriptions_odoo.ir_cron_vidange_emettre_factures')._trigger()
+        self._verifier_gate('facturer')
+        self.env['souscription.periode'].search(
+            [('echec_facturation', '!=', False), ('mois', '<=', self.mois)]
+        ).echec_facturation = False
+        self._factures_a_envoyer()._demander_envoi()
+        self._etape('facturer')._demander_passage()
 
-    def action_envoyer_factures(self):
-        """Gated sur émettre factures + mot du mois (#314) : délègue à la
-        machinerie NATIVE d'envoi (`account.move.send._generate_and_send_invoices`)
-        plutôt que de la réimplémenter — PDF, formats e-invoicing (Factur-X),
-        pièces jointes, partenaires sans email, archivage au chatter : rien de
-        tout ça n'est à écrire ici.
-
-        `allow_raising=False` : un échec d'envoi remonte sur le chatter de LA
-        facture fautive (native, ``_hook_if_errors``) sans faire échouer les
-        autres ni remonter d'exception ici — c'est cette isolation native,
-        déjà éprouvée par `emettre_factures`/#268 pour le POST comptable, qui
-        justifie que les deux étapes restent distinctes (poster = gel
-        comptable, ADR 0032 ; envoyer = communication).
-
-        Idempotent par construction, sans état de retry dédié : le
-        reste-à-faire (`_factures_a_envoyer_du_mois`, `is_move_sent=False`)
-        exclut déjà les factures parties — un reclic ne reprend QUE les
-        échecs, jamais de doublon sur celles déjà envoyées. Poste le
-        récapitulatif au journal de la Campagne (#366) — comptes seuls,
-        comme « régulariser les clôtures » : le chatter de la facture fautive
-        dit déjà pourquoi, le drill-down dit déjà lesquelles."""
-        self.ensure_one()
-        self._verifier_gate('envoyer_factures')
-        a_envoyer = self._factures_a_envoyer_du_mois()
-        if not a_envoyer:
+    def _passer_facturation(self, etape):
+        """Facture un paquet de contrats, chacun commité à part : une interruption
+        ne perd que le contrat en cours, et il n'en reste rien. Chaque contrat tenté
+        quitte la liste — facturé, ou dans la pile « À la main » avec son erreur —,
+        donc le travail se termine toujours."""
+        contrats = self._souscriptions_a_facturer()
+        self.env['ir.cron']._commit_progress(remaining=len(contrats))
+        for contrat in contrats[: self._TAILLE_PAQUET]:
+            contrat._facturer(self.mois)
+            self.env['ir.cron']._commit_progress(1)
+        if len(contrats) > self._TAILLE_PAQUET:
             return
-        nb_avant = len(a_envoyer)
-        self.env['account.move.send']._generate_and_send_invoices(a_envoyer, allow_raising=False)
-        a_envoyer.invalidate_recordset(['is_move_sent'])
-        nb_echecs = len(self._factures_a_envoyer_du_mois())
-        self._poster_recap_journal(
-            ETAPES_CAMPAGNE['envoyer_factures']['label'],
-            [_('Envoyées : %s', nb_avant - nb_echecs), _('Échecs : %s', nb_echecs)],
+        echecs = self.env['souscription.periode'].search_count(
+            [('echec_facturation', '!=', False), ('mois', '<=', self.mois)]
+        )
+        etape._terminer_passage(
+            [_('Émises : %s', len(self._factures_du_mois())), _('Échecs (pile « À la main ») : %s', echecs)],
+            alerte=bool(echecs),
         )
 
     # action_preparer_prelevements (#186) : déclarée plus haut, aux côtés du
@@ -1351,16 +1158,13 @@ class SouscriptionCampagneEtape(models.Model):
     valide_par_id = fields.Many2one('res.users', string='Validé par', readonly=True)
     valide_le = fields.Datetime(string='Validé le', readonly=True)
 
-    # Intention posée AVANT le travail, jamais un accompli posé après (#326,
-    # ADR 0035 amendant ADR 0025). Pour une étape 'action' restante (sync F15,
-    # pull sorties C15...) qui tire tout d'un coup, sans backlog mensuel
-    # dérivable (ADR 0009 §2), « demandée » reste équivalent à « faite »
-    # (posé par action_executer, jamais saisi à la main — cf. _compute_fait).
-    # Pour « émettre factures » (type 'derive'), `demande` ne pilote PAS
-    # `fait` (qui reste `nb_reste_a_faire == 0`) : il pilote la vidange en
-    # tâche de fond (cf. _vidanger_un_paquet) — une intention encore posée
-    # veut dire « il reste un paquet à reprendre ».
+    # Pour une étape 'action' (sync F15, pull sorties C15...), qui tire tout d'un
+    # coup sans backlog mensuel dérivable (ADR 0009 §2), « demandée » vaut « faite »
+    # (posé par action_executer, cf. _compute_fait).
     demande = fields.Boolean(string='Demandé', readonly=True)
+    # Intention d'un travail de fond (ADR 0035) : posée au clic, retombée à la fin.
+    # Tant qu'elle est là, le cron reprend, même après un redémarrage.
+    en_cours = fields.Boolean(string='En cours', readonly=True)
     demande_par_id = fields.Many2one(
         'res.users',
         string='Demandé par',
@@ -1411,7 +1215,7 @@ class SouscriptionCampagneEtape(models.Model):
             vals = dict(vals)
             vals.setdefault('valide_par_id', self.env.user.id)
             vals.setdefault('valide_le', fields.Datetime.now())
-        if vals.get('demande'):
+        if vals.get('demande') or vals.get('en_cours'):
             vals = dict(vals)
             vals.setdefault('demande_par_id', self.env.user.id)
         return super().write(vals)
@@ -1436,7 +1240,7 @@ class SouscriptionCampagneEtape(models.Model):
             else:
                 etape.nb_reste_a_faire = 0
 
-    @api.depends('valide', 'type_etape', 'code', 'nb_reste_a_faire', 'demande')
+    @api.depends('valide', 'type_etape', 'code', 'nb_reste_a_faire', 'demande', 'en_cours')
     def _compute_fait(self):
         for etape in self:
             info = ETAPES_CAMPAGNE.get(etape.code, {})
@@ -1448,7 +1252,7 @@ class SouscriptionCampagneEtape(models.Model):
                 # 'action' restante (sync F15, pull sorties C15, régulariser
                 # les clôtures) : pas de backlog dérivable (tire tout, ADR
                 # 0009 §2) — « faite » une fois demandée pour la campagne.
-                etape.fait = etape.demande
+                etape.fait = etape.demande and not etape.en_cours
 
     @api.depends('code', 'valide', 'type_etape', 'campagne_id.etape_ids.fait')
     def _compute_etat_prerequis(self):
@@ -1484,11 +1288,7 @@ class SouscriptionCampagneEtape(models.Model):
     # construit l'action « Voir » — absente = dispatch par défaut (liste
     # filtrée des souscriptions concernées par cette étape, pour les étapes à
     # signal dérivé, ou à défaut toutes les souscriptions facturables du
-    # mois). Exception #282 (« Créer factures »/« Émettre factures ») et #336
-    # (les deux portes de vérif) : nommées explicitement au catalogue,
-    # `_drill_down_factures_du_mois`/`_drill_down_periodes_du_mois`/
-    # `_drill_down_ecran_refacturations` ci-dessous — plus aucune branche
-    # `if self.code == ...` ici. ---
+    # mois). ---
 
     def _drill_down_periodes_du_mois(self):
         """#336 : « Vérif périodes » ouvre les périodes mensuelles du mois de
@@ -1510,23 +1310,12 @@ class SouscriptionCampagneEtape(models.Model):
         return self.env['ir.actions.act_window']._for_xml_id('souscriptions_odoo.action_souscription_refacturation')
 
     def _drill_down_factures_du_mois(self):
-        """#282 : « Créer factures »/« Émettre factures » affichent un
-        reste-à-faire côté souscriptions, mais la facturiste y travaille sur
-        des FACTURES — ouvre les factures du mois, groupées par statut
-        (brouillon à émettre / comptabilisé déjà émis). #287 : « Gestes
-        commerciaux » partage ce même drill-down — la porte n'a pas de
-        reste-à-faire propre, c'est sur CES factures du mois que se pose la
-        ligne € manuelle avant que l'émission ne gèle le brouillon."""
+        """#282 : le reste-à-faire compte des souscriptions, mais « Voir » ouvre les
+        factures du mois."""
         self.ensure_one()
-        factures = self.campagne_id._factures_du_mois()
-        return {
-            'type': 'ir.actions.act_window',
-            'name': ETAPES_CAMPAGNE.get(self.code, {}).get('label', self.code),
-            'res_model': 'account.move',
-            'view_mode': 'list,form',
-            'domain': [('id', 'in', factures.ids)],
-            'context': {'group_by': 'state'},
-        }
+        return self.campagne_id._action_liste_factures(
+            self.campagne_id._factures_du_mois(), ETAPES_CAMPAGNE[self.code]['label']
+        )
 
     def action_drill_down(self):
         self.ensure_one()
@@ -1560,234 +1349,47 @@ class SouscriptionCampagneEtape(models.Model):
             )
         resultat = getattr(self.campagne_id, methode)()
         # Étape 'action' réussie (pas d'exception) = « pull effectué » pour la
-        # campagne : débloque sa vérif (cf. champ `demande`). Pour
-        # « émettre factures » (type 'derive'), c'est
-        # `action_emettre_factures` elle-même qui pose `demande` — cette
-        # branche ne la concerne pas (#326).
+        # campagne : débloque sa vérif (cf. champ `demande`).
         if self.type_etape == 'action':
             self.demande = True
         return resultat
 
-    # --- Vidange en tâche de fond (#326/#327, ADR 0035 ; générique #342, ADR
-    # 0036 décision 9) : deux clients, « émettre factures » (#326) et « créer
-    # factures » (#327), tous deux nommés par la clé `vidange` du catalogue.
-    #
-    # Le bouton d'étape (`action_emettre_factures`/`action_creer_factures`,
-    # ci-dessus sur la Campagne) pose l'intention (`demande`) et déclenche le
-    # cron dédié à SON étape ; ce qui suit VIDE cette intention par paquets,
-    # sous l'identité du·de la Facturiste demandeur·se (jamais l'utilisateur
-    # technique du cron). Une étape, un paquet, pas de boucle : c'est
-    # `ir.cron._run_job` qui rappelle ce code tant qu'une passe progresse
-    # (API de progression native, Odoo 17+ — aucune dépendance ajoutée).
-    # `_vidanger_un_paquet` est UNE seule méthode pour les deux étapes — la
-    # stratégie (liste de travail, action unitaire, libellés) vient du
-    # catalogue, zéro branche `if self.code == ...` ; la mécanique de paquet
-    # (verrouillage, tentative en lot, repli unitaire sous savepoint, règle
-    # « pas de progrès », notification) est strictement la même pour les
-    # deux (cf. note de généricité dans la PR #327).
-    #
-    # Taille de paquet dérivée de `MIN_RUNS_PER_JOB = 10` (plancher de passes
-    # par exécution du worker) : `10 × 50 × 88 ms` (mesure ADR 0035, sur
-    # l'émission) reste sous `limit_time_real` (120 s), ~44 s de marge.
-    # Réglage de performance pur — aucun test ne s'y accroche. Réutilisée
-    # telle quelle pour la création (81 s / 810 factures mesurés, ADR 0035 —
-    # même ordre de grandeur par facture).
-    _TAILLE_PAQUET_VIDANGE = 50
+    # --- Travail de fond (ADR 0035, amendé #407) : le bouton pose l'intention, le
+    # cron la vide par paquets commités, au nom de la personne qui a cliqué —
+    # jamais de l'utilisateur technique : les factures sont signées par un humain.
 
-    def _strategie_vidange(self):
+    def _demander_passage(self):
         self.ensure_one()
-        return ETAPES_CAMPAGNE[self.code]['vidange']
-
-    def _liste_de_travail(self, limit):
-        """Prochain paquet de travail du mois de la campagne — distinct de
-        `_reste_a_faire` (ADR 0035 décision 4) : celui-ci répond « combien de
-        souscriptions restent, pour la porte du DAG », celui-là « quelles
-        unités traiter au prochain paquet, pour le cron ». La liste complète
-        vient de la méthode de Campagne nommée par `vidange.liste_travail`
-        (#342) — brouillons du mois à émettre, ou souscriptions du mois
-        encore à facturer (bucket EXACT « à facturer », #301 — pas le
-        reste-à-faire cumulatif : une souscription encore « à tirer », sans
-        Période, n'est pas du travail pour CETTE étape)."""
-        self.ensure_one()
-        methode = self._strategie_vidange()['liste_travail']
-        return getattr(self.campagne_id, methode)()[:limit]
-
-    def _compter_liste_de_travail(self):
-        self.ensure_one()
-        methode = self._strategie_vidange()['liste_travail']
-        return len(getattr(self.campagne_id, methode)())
-
-    def _traiter_le_paquet(self, travail):
-        """Tentative en lot : `vidange.action` (#342) est le nom d'UNE
-        méthode recordset, appelée identiquement qu'elle porte sur le lot
-        entier ou une seule unité (idiome natif) — `action_post()` pour
-        l'émission (7,7 ms/facture pièce, mesure ADR 0035, bien moins cher
-        qu'un repli facture par facture quand le lot est sain),
-        `creer_factures()` pour la création (#158, déjà idempotent par
-        période). Même levée `UserError` sur un échec, qui fait retomber sur
-        le repli unitaire ci-dessous."""
-        methode = self._strategie_vidange()['action']
-        getattr(travail, methode)()
-        return len(travail)
-
-    def _traiter_une_unite(self, unite):
-        """Repli unitaire (#268/#327) : la MÊME action (`vidange.action`)
-        tentée sur UNE unité du paquet, sous savepoint individuel — cf.
-        `_vidanger_un_paquet`. Le type de `unite` varie avec l'étape (une
-        facture pour l'émission, une souscription pour la création) ; c'est
-        pour ça que le chatter de l'échec (`_message_echec`) atterrit
-        naturellement sur le bon enregistrement : la facture pour l'émission,
-        la SOUSCRIPTION pour la création — qui n'a pas encore de facture à ce
-        stade (#327)."""
-        methode = self._strategie_vidange()['action']
-        getattr(unite, methode)()
-
-    def _message_echec(self, exc):
-        libelle = self._strategie_vidange()['message_echec']
-        return _('%(libelle)s : %(erreur)s', libelle=libelle, erreur=exc)
-
-    def _vidanger_un_paquet(self):
-        """Vide UN paquet de l'étape courante (« émettre factures », #326,
-        ou « créer factures », #327) — appelée par le point d'entrée cron
-        paramétré (`_cron_vidanger(code)`, #342), sous `with_user
-        (demande_par_id)`. Ne boucle pas : cf. le bloc de commentaire
-        ci-dessus. Un seul corps pour les deux étapes — seule la stratégie
-        du catalogue (`vidange`) varie avec `self.code`.
-
-        Isolation d'erreur par unité (#268/#327) : tente le lot entier ; si
-        une grille incapable de prixer (`UserError`, ADR 0029) ou toute
-        autre donnée manquante sur UNE unité fait échouer le lot, réessaie
-        unité par unité sous savepoint individuel, cause au chatter de
-        l'unité fautive — une facture pour l'émission, une SOUSCRIPTION pour
-        la création, qui n'a pas encore de facture à ce stade (idiome natif,
-        `account.move._autopost_draft_entries`).
-
-        Règle d'arrêt « pas de progrès » (ADR 0035 décision 3) : une passe
-        qui n'a RIEN traité (zéro succès) retombe l'intention — sinon une
-        Grille de prix manquante ferait retourner le cron en boucle serrée
-        sur un travail qui ne peut pas aboutir avant qu'un humain n'ait
-        corrigé la donnée en cause."""
-        self.ensure_one()
-        cron = self.env['ir.cron']
-        travail = self._liste_de_travail(limit=self._TAILLE_PAQUET_VIDANGE)
-        restants = len(travail) if len(travail) < self._TAILLE_PAQUET_VIDANGE else self._compter_liste_de_travail()
-        cron._commit_progress(remaining=restants)
-
-        if not travail:
-            self.demande = False
-            self._notifier_fin()
-            return
-
-        # Verrou avant traitement (comme le natif) : évite qu'un deuxième
-        # worker ne reprenne les mêmes unités en parallèle.
-        travail.try_lock_for_update()
-
-        try:
-            traites = self._traiter_le_paquet(travail)
-            cron._commit_progress(traites)
-            if not self._compter_liste_de_travail():
-                self.demande = False
-                self._notifier_fin()
-            return
-        except UserError:
-            self.env.cr.rollback()
-
-        aucun_progres = True
-        for unite in travail:
-            try:
-                with self.env.cr.savepoint():
-                    self._traiter_une_unite(unite)
-                aucun_progres = False
-                cron._commit_progress(1)
-            except UserError as exc:
-                unite.message_post(body=self._message_echec(exc))
-                # Commite l'échec SANS décrémenter `remaining` (#383) : un
-                # `finally: cron._commit_progress(1)` inconditionnel comptait
-                # aussi l'échec comme « traité » — `remaining` natif tombait
-                # à 0 dès qu'un lot mixte était tenté une fois, `ir.cron.
-                # _run_job` concluait FULLY_DONE et ne rappelait plus la
-                # vidange, empêchant la passe terminale (règle « pas de
-                # progrès » ci-dessous) de tourner dans le MÊME job.
-                cron._commit_progress()
-
-        if aucun_progres:
-            self.demande = False
-            self._notifier_fin()
-
-    def _notifier_fin(self):
-        """Notification de fin (#326, généralisée #327 ; générique #342) :
-        compteurs réussites/échecs uniquement — le drill-down existant
-        (`action_drill_down`) dit LESQUELLES, le chatter de l'unité fautive
-        dit POURQUOI (posé ci-dessus). Émise par `bus.bus._sendone` (natif,
-        `simple_notification`) chez le·la demandeur·se — zéro JS.
-
-        `nb_echecs` = `_compter_liste_de_travail()` (même liste que la
-        vidange : le travail restant EST l'échec restant) ; `nb_ok` = la
-        méthode de Campagne nommée par `vidange.ok` (#342) — les factures du
-        mois postées pour l'émission, les souscriptions du mois déjà
-        « facturée » ou « émise » pour la création (ce dernier bucket exclut
-        volontairement « à tirer » : une souscription sans Période n'a
-        jamais été du travail pour cette étape).
-
-        Poste aussi le même compte au journal de la Campagne (#366) — sous
-        la même identité que le reste de la vidange (`with_user
-        (demande_par_id)`, posé par l'appelant), sans lien HTML (le
-        drill-down et le chatter de l'unité fautive suffisent déjà, ADR
-        0036 décision 8a)."""
-        self.ensure_one()
-        strategie = self._strategie_vidange()
-        nb_ok = len(getattr(self.campagne_id, strategie['ok'])())
-        nb_echecs = self._compter_liste_de_travail()
-        libelle_ok = strategie['libelle_reussite']
-        self.campagne_id._poster_recap_journal(
-            ETAPES_CAMPAGNE[self.code]['label'],
-            [_('%s : %s', libelle_ok, nb_ok), _('Échecs : %s', nb_echecs)],
-        )
-        demandeur = self.demande_par_id
-        if not demandeur:
-            return
-        self.env['bus.bus']._sendone(
-            demandeur.partner_id, 'simple_notification', self._construire_notification(nb_ok, nb_echecs, libelle_ok)
-        )
-
-    def _construire_notification(self, nb_ok, nb_echecs, libelle_ok):
-        titre = ETAPES_CAMPAGNE[self.code]['label']
-        if not nb_echecs:
-            return {
-                'title': titre,
-                'message': _('%(libelle)s : %(nb)s.', libelle=libelle_ok, nb=nb_ok),
-                'type': 'success',
-                'sticky': False,
-            }
-        return {
-            'title': titre,
-            'message': _(
-                '%(libelle)s : %(nb_ok)s · Échecs : %(nb_echecs)s', libelle=libelle_ok, nb_ok=nb_ok, nb_echecs=nb_echecs
-            ),
-            'type': 'warning',
-            'sticky': True,
-        }
+        # Sans droit de facturer, chaque contrat échouerait : le dire tout de suite.
+        self.env['account.move'].check_access('create')
+        self.write({'en_cours': True, 'demande_par_id': self.env.user.id})
+        self.env.ref('souscriptions_odoo.ir_cron_travail_campagne')._trigger()
 
     @api.model
-    def _cron_vidanger(self, code):
-        """Point d'entrée paramétré (#342, ADR 0036 décision 10) — fusionne
-        les deux points d'entrée jumeaux `_cron_vidanger_emettre_factures`/
-        `_cron_vidanger_creer_factures` en UNE méthode, appelée par CHAQUE
-        cron avec SON code en dur dans le champ `code` XML (les deux
-        enregistrements `ir.cron`, xml_ids stables, restent — seul leur
-        champ `code` change, cf. `data/ir_cron_vidange_*.xml` — parallélisme
-        préservé : deux workers peuvent vidanger « créer » et « émettre »
-        en même temps).
+    def _cron_travailler(self):
+        """Un paquet par étape en cours ; `ir.cron` rappelle tant qu'il en reste."""
+        for etape in self.search([('en_cours', '=', True)]):
+            campagne = etape.with_user(etape.demande_par_id or self.env.user).campagne_id
+            getattr(campagne, ETAPES_CAMPAGNE[etape.code]['passage'])(campagne._etape(etape.code))
+        self.env['ir.cron']._commit_progress(remaining=self.search_count([('en_cours', '=', True)]))
 
-        Cherche l'étape `code` actuellement demandée (recliquer une étape
-        déjà terminée ne trouve rien : `demande` est retombée) et lui
-        délègue UN paquet, sous l'identité du·de la Facturiste demandeur·se
-        — jamais celle, technique, du cron."""
-        etape = self.search([('code', '=', code), ('demande', '=', True)], limit=1)
-        if not etape:
-            self.env['ir.cron']._commit_progress(remaining=0)
-            return
-        etape.with_user(etape.demande_par_id.id or self.env.user.id)._vidanger_un_paquet()
+    def _terminer_passage(self, comptes, erreurs=None, alerte=False):
+        """Fin du travail : l'intention retombe, le récapitulatif va au journal de
+        la campagne et en notification chez la personne qui a cliqué."""
+        self.ensure_one()
+        self.en_cours = False
+        titre = ETAPES_CAMPAGNE[self.code]['label']
+        self.campagne_id._poster_recap_journal(titre, comptes, erreurs=erreurs)
+        self.env['bus.bus']._sendone(
+            self.env.user.partner_id,
+            'simple_notification',
+            {
+                'title': titre,
+                'message': ' · '.join(comptes),
+                'type': 'warning' if alerte else 'success',
+                'sticky': alerte,
+            },
+        )
 
 
 class SouscriptionCampagneNote(models.Model):

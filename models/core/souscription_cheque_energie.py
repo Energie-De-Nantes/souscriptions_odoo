@@ -12,15 +12,13 @@ class SouscriptionChequeEnergie(models.Model):
     **Propriété** : ce modèle possède toute son histoire (revue
     d'architecture #255) — identité (numéro, montant, expiration), cycle de
     vie (reçu → validé → rejeté/expiré), **imputation** (`imputer()`,
-    appelée depuis `account.move._post()` — #172, tranche 1 du PRD #264,
-    #265) et **setup comptable** (`_setup_compta()`, #170). Le **gate** du
+    appelée à l'émission de la facture, #172) et **setup comptable** (`_setup_compta()`, #170). Le **gate** du
     cycle de vie est `action_valider()` : il crée et poste l'`account.payment`
     qui porte seul le solde et le lettrage — jamais réimplémentés ici
     (ADR 0026 §3, alternative écartée : « modèle propre réimplémentant
     solde + imputation »). L'imputation FIFO automatique à l'ÉMISSION (pas la
     création) est partagée par la mensuelle et la facture de régularisation
-    (tranche 5, #237), toutes deux résolues au seul point de couture commun :
-    `account.move._post()`.
+    (tranche 5, #237), par le même `account.move._emettre_facture_energie()`.
     """
 
     _name = 'souscription.cheque_energie'
@@ -245,12 +243,8 @@ class SouscriptionChequeEnergie(models.Model):
         des chèques énergie **validés** de l'usager·ère sur ``facture``
         (#172, ADR 0026 ; rapatriée depuis `account.move._imputer_cheques_energie()`
         par #255, revue d'architecture — sémantique strictement inchangée).
-        Appelée depuis `account.move._post()` — jamais au brouillon — pour
-        toute facture d'énergie réellement postée : la mécanique est
-        partagée entre la mensuelle (`souscription.periode._creer_facture`)
-        et la facture de régularisation
-        (`souscription.regularisation._creer_facture`, tranche 5, #237),
-        toutes deux créées en **brouillon** — cette méthode ne dépend que de
+        Appelée par `account.move._emettre_facture_energie()` pour toute facture
+        d'énergie, mensuelle ou régularisation — cette méthode ne dépend que de
         ``facture`` et de son partenaire, jamais de sa source (Période ou
         Régularisation). Retourne les chèques effectivement consommés (au
         moins une ligne lettrée), recordset vide si aucun.
@@ -273,9 +267,7 @@ class SouscriptionChequeEnergie(models.Model):
         reliquat sur la Facture suivante sont natifs à
         ``account.move.line.reconcile()``, jamais réimplémentés — la
         réconciliation exige des écritures **postées** des deux côtés :
-        cette méthode n'appelle jamais ``action_post()`` elle-même, c'est la
-        responsabilité de l'appelant (``_post()``) de ne l'invoquer qu'une
-        fois ``facture`` réellement postée.
+        l'appelant la comptabilise avant.
         """
         facture.ensure_one()
         cheques = self.search([('partner_id', '=', facture.partner_id.id), ('state', '=', 'valide')]).sorted(

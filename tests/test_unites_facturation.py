@@ -59,7 +59,7 @@ class TestUnitesFacturationLignes(SouscriptionsTestCase):
 
     def test_lignes_portent_kwh_et_jours(self):
         periode = self.create_test_periode(self.souscription_base)
-        facture = periode._creer_facture()
+        facture = periode._facturer()
         kwh = self.env.ref('uom.product_uom_kwh')
         jour = self.env.ref('uom.product_uom_day')
         abo = self.env.ref('souscriptions_odoo.souscriptions_product_abonnement_standard')
@@ -75,7 +75,7 @@ class TestUnitesFacturationLignes(SouscriptionsTestCase):
         conversion produit→ligne (les produits ont un `list_price` nul : une
         conversion donnerait 0)."""
         periode = self.create_test_periode(self.souscription_base)
-        facture = periode._creer_facture()
+        facture = periode._facturer()
         base = self.env.ref('souscriptions_odoo.souscriptions_product_energie_base')
         ligne = facture.invoice_line_ids.filtered(lambda ligne: ligne.product_id == base)
         self.assertTrue(ligne, 'ligne énergie base attendue')
@@ -92,7 +92,7 @@ class TestUnitesFacturationLignes(SouscriptionsTestCase):
         base.uom_id = kg  # simule un produit legacy non migré (aucune écriture postée ici)
 
         periode = self.create_test_periode(self.souscription_base)
-        facture = periode._creer_facture()
+        facture = periode._facturer()
 
         ligne = facture.invoice_line_ids.filtered(lambda ligne: ligne.product_id == base)
         self.assertTrue(ligne, 'ligne énergie base attendue')

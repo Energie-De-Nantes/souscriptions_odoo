@@ -49,8 +49,8 @@ La **fiche Régularisation** est l'écran de relecture du·de la facturiste :
 
 Le bouton **« Recalculer »** refait tout le calcul, à volonté : rien n'est figé tant que rien
 n'est émis. Quand la relecture convient, le bouton **« Facturer »** transforme la
-régularisation en **facture** (si l'usager·ère doit) ou en **avoir** (si on lui doit) — un
-brouillon, relisible comme toute facture (voir [facture](facture.md)), que l'émission viendra sceller.
+régularisation en **facture** (si l'usager·ère doit) ou en **avoir** (si on lui doit) —
+émis et envoyé aussitôt : la relecture se fait ici, avant.
 
 ### La sortie d'un·e usager·ère
 

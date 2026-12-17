@@ -159,3 +159,23 @@ Ce raisonnement n'ouvre pas une nouvelle porte de vérification (ADR 0025 §2 re
 zéro champ de vérification sur `souscription.periode`/`souscription.refacturation`) — il
 précise seulement la lecture d'un champ déjà existant (`lance`) le jour où son lancement cesse
 d'être instantané.
+
+## Amendement (#407) — un contrat à la fois, une seule étape
+
+« Créer » et « émettre » fusionnent en « Facturer » (ADR 0032, amendement #407), et les
+clôtures rejoignent la tâche de fond. Ce qui tient : l'intention posée au clic, l'API de
+progression d'`ir.cron`, l'identité de la personne qui a cliqué. Ce qui change :
+
+- **L'intention a son champ, `en_cours`** : posé au clic, retombé à la fin. `demande` ne sert
+  plus qu'aux tirages.
+- **Un seul cron** (`ir_cron_travail_campagne`) pour les deux étapes, au lieu d'un par étape.
+- **Un commit par contrat**, sans tentative en lot puis repli : l'erreur est isolée d'emblée, et
+  une interruption ne perd que le contrat en cours. La facture n'est plus composée qu'une fois,
+  au lieu de deux (cf. le coût décomposé plus haut) ; à remesurer sur le parc réel.
+- **La règle « pas de progrès » (décision 3) disparaît** : un contrat tenté quitte toujours la
+  liste, facturé ou dans la pile « À la main ». Le travail se termine de lui-même.
+- **L'échec va sur la Période** (décision 6), dans la pile, au lieu du fil de discussion.
+- **L'envoi des mails** passe par le cron natif d'Odoo au lieu de la requête du clic.
+
+Un conflit d'accès à la base n'est pas une erreur du contrat : il interrompt le passage, que
+`ir.cron` reprend.

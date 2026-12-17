@@ -45,17 +45,13 @@ un champ de texte riche, sous votre main.
 
 ### L'envoi des factures
 
-L'envoi est une étape de la campagne comme les autres : « Envoyer factures », dans la phase
-Facturer (voir [facturer](facturer.md)). Elle ne s'ouvre que quand deux conditions sont remplies :
-toutes les factures du mois sont émises, **et** la porte « Mot du mois » est validée. La
-campagne ne peut pas envoyer une lettre que personne n'a relue.
+L'envoi fait partie de « Facturer » (voir [facturer](facturer.md)), qui ne s'ouvre que quand la
+porte « Mot du mois » est validée : la campagne ne peut pas envoyer une lettre que personne
+n'a relue.
 
-Un clic envoie toutes les factures du mois pas encore parties, chacune avec son PDF joint.
-Si un envoi échoue (adresse invalide, boîte pleine), l'échec s'inscrit sur la fiche de **la**
-facture fautive, sans bloquer les autres : le compteur de reste-à-faire de l'étape garde ces
-factures en liste, et le clic suivant ne reprend **que** les échecs — jamais de doublon chez
-celles et ceux qui ont déjà reçu leur mail. Un renvoi manuel depuis une facture (« je n'ai
-rien reçu ») produit exactement le même mail que l'envoi en masse, lettre comprise.
+Chaque facture émise part avec son PDF joint, en tâche de fond. Si l'adresse manque ou si le
+serveur mail la refuse, elle reste dans le compteur « À envoyer » de la campagne, sans bloquer
+les autres : recliquer « Facturer » ne renvoie **que** celles-là — jamais de doublon.
 
 ### Les textes permanents et le QR-code
 
@@ -118,11 +114,8 @@ jamais incrusté dans la facture PDF, qui est immuable. S'il n'est pas téléver
 n'en parle simplement pas : la marche à suivre dans l'application et l'échéance tiennent
 seules.
 
-**L'envoi est gouverné et rattrapable.** Émettre (le gel comptable) et envoyer (la
-communication) sont deux étapes distinctes : une adresse mail invalide ne peut jamais faire
-échouer l'émission d'un lot. L'étape d'envoi est fermée tant que ses deux conditions —
-factures émises, porte « Mot du mois » validée — ne sont pas remplies, et un échec d'envoi
-se reprend au clic suivant, facture par facture.
+**L'envoi est gouverné et rattrapable.** Une adresse mail invalide n'empêche jamais d'émettre
+la facture : elle reste « à envoyer » et repart à la relance, une fois l'adresse corrigée.
 
 !!! question "🤖 À valider avec vous"
     - Un mail n'affirme jamais un moyen de paiement qu'il ne connaît pas : chaque mode a son
@@ -145,9 +138,7 @@ Modèles et code :
   d'atteinte du rôle facturiste), enregistrement unique ouvert par le menu.
 - [`models/core/souscription_campagne.py`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/models/core/souscription_campagne.py)
   — champ `lettre_mois` (report M-1 → M via `_reporter_lettre_precedente`), porte
-  `mot_du_mois` (type `porte`, racine du DAG), étape `envoyer_factures` (dérivée de
-  `is_move_sent`, gate dure, `action_envoyer_factures` délègue à la machinerie native
-  `account.move.send` avec `allow_raising=False`).
+  `mot_du_mois` (type `porte`, racine du DAG), qui garde l'étape `facturer`.
 - [`models/core/account_move.py`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/models/core/account_move.py)
   — la facture **tire** : computes non stockés `lettre_du_mois`, `qr_moneko_image_url`,
   `is_regularisation_cloture`, textes permanents ; surcharge de `_get_mail_template()`

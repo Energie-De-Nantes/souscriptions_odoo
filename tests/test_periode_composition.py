@@ -63,18 +63,13 @@ class TestPeriodeComposition(SouscriptionsTestCase):
         self.assertEqual(hc['quantity'], 100.0)
 
     def test_composer_lignes_non_lissee_lit_le_mesure_avant_tampon(self):
-        """Choix documenté #267 (`_quantite_facturee`) : un contrat non lissé
-        PAS ENCORE tamponné (aucune Facture ÉMISE) facture le MESURÉ
-        (energie_*), pas la provision — le tampon `provision := energie` a
-        migré de `_creer_facture` à l'émission (`account.move._post()`), donc
-        la provision reste vide pendant toute la fenêtre brouillon. Le
-        brouillon montre la meilleure connaissance du moment, même si une
-        valeur de provision est déjà stockée par ailleurs (pas encore gelée
-        tant que rien n'a émis)."""
+        """Un contrat au réel PAS ENCORE facturé compose sur le mesuré : le tampon
+        `provision := energie` l'y copiera juste avant la facture. C'est ce que
+        montre le montant prévu, même si une provision traîne."""
         periode = self._periode(
             self.souscription_base,
             energie_base_kwh=280.0,
-            provision_base_kwh=999.0,  # pas encore tamponnée : ignorée tant que non émise
+            provision_base_kwh=999.0,  # pas encore tamponnée : ignorée
         )
         self.assertFalse(periode.lisse_periode)
 
@@ -88,8 +83,7 @@ class TestPeriodeComposition(SouscriptionsTestCase):
         `_composer_lignes` appelée directement après coup ne doit PAS suivre
         un mesuré qui a bougé depuis l'émission."""
         periode = self._periode(self.souscription_base, energie_base_kwh=280.0)
-        facture = periode._creer_facture()
-        facture.action_post()  # tampon : provision_base_kwh := 280.0, gelée
+        periode._facturer()  # tampon : provision_base_kwh := 280.0, gelée
         self.assertEqual(periode.provision_base_kwh, 280.0)
 
         # Le mesuré continue de vivre (exemption ciblée du verrou, ADR 0030) :
@@ -259,9 +253,9 @@ class TestPeriodeComposition(SouscriptionsTestCase):
         self.assertAlmostEqual(montant_moyenne, montant_exact, places=4)
 
     def test_creer_facture_pose_periode_id_et_partner(self):
-        """La coquille _creer_facture émet le move avec periode_id et le bon partner."""
+        """_facturer émet le move avec periode_id et le bon partner."""
         periode = self._periode(self.souscription_base, energie_base_kwh=100.0)
-        facture = periode._creer_facture()
+        facture = periode._facturer()
 
         self.assertEqual(facture.move_type, 'out_invoice')
         self.assertEqual(facture.periode_id, periode)
@@ -270,98 +264,33 @@ class TestPeriodeComposition(SouscriptionsTestCase):
         # facture_id dérivé de account.move.periode_id (ADR 0004)
         self.assertEqual(periode.facture_id, facture)
 
-    def test_creer_facture_ne_tamponne_plus_la_provision(self):
-        """#267 (tranche 3 du PRD #264) : `_creer_facture` ne tamponne plus —
-        le tampon a migré à l'ÉMISSION (`account.move._post()`). Le
-        brouillon fraîchement créé porte donc encore une provision vide ;
-        c'est `_quantite_facturee` qui compense en facturant le mesuré en
-        direct (cf. test_composer_lignes_non_lissee_lit_le_mesure_avant_tampon)."""
-        periode = self._periode(self.souscription_base, energie_base_kwh=280.0)
-        self.assertFalse(periode.lisse_periode)
-
-        facture = periode._creer_facture()
-
-        self.assertEqual(facture.state, 'draft')
-        self.assertEqual(periode.provision_base_kwh, 0.0, 'toujours pas tamponnée au brouillon')
-        ligne = facture.invoice_line_ids.filtered(lambda l: l.name == 'Énergie Base')
-        self.assertEqual(ligne.quantity, 280.0, 'la ligne porte déjà le mesuré, en attendant le tampon')
-
     def test_emission_tamponne_la_provision_non_lissee(self):
         """AC1 (#234, ADR 0030 décision 2 ; déplacé à l'émission par #267) :
         ÉMETTRE une Période non lissée tamponne provision_* aux valeurs
         mesurées du moment (energie_*) — la facture porte ces quantités
         tamponnées, désormais gelées."""
         periode = self._periode(self.souscription_base, energie_base_kwh=280.0)
-        facture = periode._creer_facture()
+        facture = periode._facturer()
 
-        facture.action_post()
-
-        self.assertEqual(periode.provision_base_kwh, 280.0, 'tamponnée par _post()')
+        self.assertEqual(periode.provision_base_kwh, 280.0, 'tamponnée à la facturation')
         ligne = facture.invoice_line_ids.filtered(lambda l: l.name == 'Énergie Base')
         self.assertEqual(ligne.quantity, 280.0)
 
     def test_creer_facture_lissee_ne_touche_pas_la_provision(self):
         """AC3 (#234) : comportement lissé inchangé — la provision contractuelle
-        fixée à la création n'est pas écrasée par le mesuré, ni au brouillon
-        ni à l'émission (#267)."""
+        fixée à la création n'est pas écrasée par le mesuré."""
         periode = self._periode(
             self.souscription_hphc, provision_hp_kwh=150.0, provision_hc_kwh=100.0, qualite='réelle'
         )
         self.assertTrue(periode.lisse_periode)
 
-        facture = periode._creer_facture()
+        facture = periode._facturer()
         self.assertEqual(periode.provision_hp_kwh, 150.0)
         hp = facture.invoice_line_ids.filtered(lambda l: l.name == 'Énergie HP')
         self.assertEqual(hp.quantity, 150.0)
 
-        facture.action_post()
-
         self.assertEqual(periode.provision_hp_kwh, 150.0)
         self.assertEqual(periode.provision_hc_kwh, 100.0)
-
-    def test_reouverture_puis_remission_retamponne(self):
-        """#267 : plus de « supprimer la facture pour dé-figer » — la
-        correction pendant la fenêtre brouillon se fait directement (édition
-        de energie_*, mesuré toujours vivant), et un nouveau passage par
-        l'émission (`button_draft` puis `action_post`) rejoue le tampon aux
-        valeurs courantes (une mesure raffinée après coup est reprise)."""
-        periode = self._periode(self.souscription_base, energie_base_kwh=280.0)
-        facture = periode._creer_facture()
-        facture.action_post()
-        self.assertEqual(periode.provision_base_kwh, 280.0)
-
-        facture.button_draft()  # ré-ouvre la fenêtre brouillon
-        periode.energie_base_kwh = 310.0  # mesure raffinée par electricore
-
-        facture.action_post()  # ré-émission : re-tamponne
-
-        self.assertEqual(periode.provision_base_kwh, 310.0)
-        ligne = facture.invoice_line_ids.filtered(lambda l: l.name == 'Énergie Base')
-        self.assertEqual(ligne.quantity, 310.0)
-
-    def test_periode_surface_facture_brouillon(self):
-        """Une facture en BROUILLON liée à une période reste visible côté gestion :
-        facture_id la référence, facture_state l'expose, move_ids la contient."""
-        periode = self._periode(self.souscription_base, energie_base_kwh=100.0)
-        facture = periode._creer_facture()  # créée en brouillon (non postée)
-
-        self.assertEqual(facture.state, 'draft')
-        self.assertEqual(periode.facture_id, facture)  # liée même en brouillon
-        self.assertEqual(periode.facture_state, 'draft')  # état exposé sur la période
-        self.assertIn(facture, periode.move_ids)  # présente dans les documents liés
-
-    def test_periode_facture_state_suit_la_remise_en_brouillon(self):
-        """facture_state suit l'état réel : postée puis remise en brouillon."""
-        periode = self._periode(self.souscription_base, energie_base_kwh=100.0)
-        facture = periode._creer_facture()
-
-        facture.action_post()
-        self.assertEqual(periode.facture_state, 'posted')
-
-        facture.button_draft()
-        self.assertEqual(periode.facture_state, 'draft')
-        # toujours liée et visible après remise en brouillon
-        self.assertEqual(periode.facture_id, facture)
 
     def test_composer_lignes_solidaire_isole_abonnement_et_energie(self):
         """Contrat solidaire : abonnement ET énergie facturés sur les produits de
@@ -423,7 +352,7 @@ class TestPeriodeComposition(SouscriptionsTestCase):
         periode = self._periode(sous_moulin, energie_base_kwh=200.0)
         self.assertEqual(periode.regime_prix_periode, 'moulin')
 
-        facture = periode._creer_facture()
+        facture = periode._facturer()
         base = facture.invoice_line_ids.filtered(lambda l: l.name == 'Énergie Base')
         self.assertAlmostEqual(base.price_unit, 0.30, places=6)
 
@@ -434,7 +363,7 @@ class TestPeriodeComposition(SouscriptionsTestCase):
         periode_std = self._periode(self.souscription_base, energie_base_kwh=200.0)
         self.assertEqual(periode_std.regime_prix_periode, 'standard')
 
-        facture = periode_std._creer_facture()
+        facture = periode_std._facturer()
         base = facture.invoice_line_ids.filtered(lambda l: l.name == 'Énergie Base')
         # prix_base = 0.15 dans la grille standard de test (cf. common.py).
         self.assertAlmostEqual(base.price_unit, 0.15, places=6)
@@ -458,7 +387,7 @@ class TestPeriodeComposition(SouscriptionsTestCase):
             }
         )
         periode = self._periode(sous, energie_base_kwh=200.0)
-        facture = periode._creer_facture()
+        facture = periode._facturer()
 
         def ref(xmlid):
             return self.env.ref(f'souscriptions_odoo.{xmlid}').id
@@ -475,13 +404,10 @@ class TestPeriodeComposition(SouscriptionsTestCase):
 
 @tagged('souscriptions', 'souscriptions_composition', 'post_install', '-at_install')
 class TestDemoFactures(TransactionCase):
-    """Les données de démo illustrent les deux états : postée (visible portail)
-    et brouillon (visible gestion uniquement)."""
+    """La démo n'a que des factures émises (#407), et un mois prêt à facturer."""
 
-    def test_demo_a_des_factures_postee_et_brouillon(self):
+    def test_demo_factures_emises_et_un_mois_a_facturer(self):
         posted = self.env.ref('souscriptions_odoo.demo_facture_janvier_admin', raise_if_not_found=False)
         if not posted:
             self.skipTest('Données de démo non chargées')
-        draft = self.env.ref('souscriptions_odoo.demo_facture_mars_admin')
-        self.assertEqual(posted.state, 'posted')
-        self.assertEqual(draft.state, 'draft')
+        self.assertFalse(self.env.ref('souscriptions_odoo.demo_periode_mars_admin').facture_id)

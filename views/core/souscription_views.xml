@@ -103,13 +103,16 @@
                             </field>
                         </page>
                         <page string="Refacturations">
-                            <field name="refacturation_ids">
+                            <!-- « Ajouter une ligne » saisit un geste commercial (#407) ; le
+                                 reste vient d'electricore. -->
+                            <field name="refacturation_ids" context="{'default_nature': 'geste'}">
                                 <list editable="bottom">
-                                    <field name="reference"/>
-                                    <field name="code_enedis"/>
-                                    <field name="libelle"/>
-                                    <field name="quantite"/>
-                                    <field name="prix"/>
+                                    <field name="reference" readonly="1"/>
+                                    <field name="nature" readonly="facture_id"/>
+                                    <field name="code_enedis" readonly="facture_id" optional="hide"/>
+                                    <field name="libelle" readonly="facture_id"/>
+                                    <field name="quantite" readonly="facture_id"/>
+                                    <field name="prix" readonly="facture_id"/>
                                     <field name="en_attente" widget="boolean_toggle" readonly="facture_id != False"/>
                                     <field name="facture_id" readonly="1"/>
                                     <field name="etat" widget="badge"
@@ -195,17 +198,6 @@
         </field>
     </record>
 
-    <!-- Action serveur (pour déclencher la méthode Python) -->
-    <record id="action_creer_factures" model="ir.actions.server">
-        <field name="name">Créer factures</field>
-        <field name="model_id" ref="model_souscription_souscription"/>
-        <field name="binding_model_id" ref="model_souscription_souscription"/>
-        <field name="binding_view_types">list</field>
-        <field name="state">code</field>
-        <field name="code">
-            records.creer_factures()
-        </field>
-    </record>
     <!-- Vue recherche : RSC/id_Affaire recherchables, état filtrable/groupable
          (#87) — dont le filtre « en instance sans id_Affaire », les invisibles
          du poll quotidien (#89). -->

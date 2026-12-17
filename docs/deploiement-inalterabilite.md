@@ -15,11 +15,10 @@ sur le mécanisme **natif** que la loi française anti-fraude (art. 286-I-3° bi
 prévoit pour ça : le **hash de séquence** (chaînage cryptographique des écritures
 postées, qui rend toute modification a posteriori détectable).
 
-Techniquement, tant que ce réglage n'est pas activé, `button_draft()` reste possible sur
-une facture postée — la correction *documentée* d'une facture émise passe par un avoir ou
-une Régularisation (jamais par une réouverture en brouillon), mais rien ne l'empêche
-applicativement. Le hash de production est ce qui rend cette discipline **non
-contournable**.
+Le module refuse déjà de remettre en brouillon ou d'annuler la facture d'une Période ou d'une
+Régularisation (garde native `_check_draftable`, #407). Mais c'est une garde applicative : elle
+ne prouve rien, et ne couvre ni les avoirs ni les autres factures du journal. Le hash de
+production est ce qui rend l'inaltérabilité **vérifiable et non contournable**.
 
 **`l10n_fr` ne l'active pas tout seul.** Vérifié dans le source Odoo 19
 (`odoo/addons/account/models/account_journal.py`, champ `restrict_mode_hash_table`) :
@@ -48,5 +47,4 @@ entries.`, vérifié dans le même fichier source). Autrement dit : le geste se 
 Un geste **par base**, pas un artefact de code du module — à refaire à chaque nouvelle
 base qui facture réellement (dont `souscriptions_prodlocal`, cf. `COOKBOOK.md`
 `bring-up`). Les bases de test/démo n'ont pas besoin de l'activer (aucune facture émise
-n'y est réellement définitive) ; c'est d'ailleurs volontaire pour laisser tourner la
-suite de tests (button_draft y reste possible, cf. ADR 0032 décision 4).
+n'y est réellement définitive).

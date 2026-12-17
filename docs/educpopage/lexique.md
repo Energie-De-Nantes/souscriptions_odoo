@@ -50,9 +50,8 @@ données d'electricore, complété ou corrigé par le·la facturiste, et dont le
 réellement portée pour un mois ; elle n'évolue que par l'émission d'une facture
 (mensuelle ou régularisation).
 
-**Facture** — Le document comptable légal : brouillon librement retravaillable
-(l'espace de travail du·de la facturiste), puis définitif à l'émission —
-l'unique événement de gel. Toute correction ensuite passe par un avoir ou une
+**Facture** — Le document comptable légal : définitif dès qu'il existe, sans
+étape brouillon — on corrige avant, sur la Période. Toute correction ensuite passe par un avoir ou une
 régularisation.
 
 **Avoir** — Le document de correction d'une facture émise, écrit entièrement à
@@ -64,8 +63,8 @@ les écarts entre mesuré et facturé, aux prix historiques de chaque mois.
 Émise, elle est immuable et solde les mois qu'elle couvre. Voir [regulariser](regulariser.md).
 
 **Geste commercial** — Ajustement volontaire du facturé : en quantités ou en
-jours sur la Période (avant le gel), en euros comme ligne manuelle du brouillon
-de facture — jamais en maquillant une ligne générée.
+jours sur la Période (avant le gel), en euros comme refacturation de nature
+« Geste commercial », reprise par la prochaine facture.
 
 ## Les prix
 

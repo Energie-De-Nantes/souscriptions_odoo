@@ -14,8 +14,11 @@ réel de la dernière mensuelle d'un lissé (`_tamponner_provision`).
 """
 
 from datetime import date
+from unittest.mock import patch
 
+from odoo.exceptions import UserError
 from odoo.tests.common import tagged
+from odoo.tools import mute_logger
 
 from .common import (
     SouscriptionsTestCase,
@@ -128,8 +131,7 @@ class TestPeriodeClotureAuReel(SouscriptionsTestCase):
 
     def test_tamponner_provision_ne_touche_pas_un_lisse_normal_sans_sortie(self):
         """Non-régression : une Période lissée normale (pas de clôture)
-        garde la provision contractuelle, au brouillon comme à l'émission
-        (le tampon a migré à l'émission, #267)."""
+        garde la provision contractuelle."""
         souscription = self._souscription_lissee('RSC-CLOTURE-NORMAL', 'PDL_CLOTURE_NORMAL')
         self._grille_moulin('Grille Clôture Normal')
         periode = self.env['souscription.periode'].create(
@@ -140,11 +142,7 @@ class TestPeriodeClotureAuReel(SouscriptionsTestCase):
                 'energie_base_kwh': 250.0,
             }
         )
-        facture = periode._creer_facture()
-        self.assertEqual(periode.provision_base_kwh, 200.0, 'provision contractuelle : pas de clôture ici')
-
-        facture.action_post()
-
+        periode._facturer()
         self.assertEqual(periode.provision_base_kwh, 200.0, 'toujours intacte après émission')
 
     def test_periode_de_cloture_lissee_tamponnee_au_reel_a_lemission(self):
@@ -173,11 +171,7 @@ class TestPeriodeClotureAuReel(SouscriptionsTestCase):
         self.assertEqual(periode.jours, 11, 'jours exacts, déjà tronqués côté electricore')
         self.assertEqual(periode.provision_base_kwh, 200.0, 'provision contractuelle avant facturation')
 
-        facture = periode._creer_facture()
-        self.assertEqual(periode.provision_base_kwh, 200.0, 'toujours pas tamponnée au brouillon (#267)')
-
-        facture.action_post()
-
+        facture = periode._facturer()
         self.assertEqual(periode.provision_base_kwh, 90.0, 'au réel : tamponnée à la conso réelle, à l’émission')
         ligne_abo = facture.invoice_line_ids.filtered(lambda l: l.quantity == 11)
         self.assertEqual(len(ligne_abo), 1, "l'abonnement porte les 11 jours exacts")
@@ -236,6 +230,13 @@ class TestRegulariserClotures(SouscriptionsTestCase):
     def _campagne(self, mois):
         return self.env['souscription.campagne.facturation'].create({'mois': mois})
 
+    def _regulariser(self, campagne):
+        """Le clic, puis le cron réel (#407 : même tâche de fond que « Facturer »)."""
+        campagne.action_regulariser_clotures()
+        with self.enter_registry_test_mode():
+            self.env.ref('souscriptions_odoo.ir_cron_travail_campagne').method_direct_trigger()
+        self.assertFalse(campagne._etape('regulariser_clotures').en_cours)
+
     def _sans_appel_reseau(self):
         return patcher_client_fabrique(client_flux_factice('meta_periodes', []))
 
@@ -268,16 +269,15 @@ class TestRegulariserClotures(SouscriptionsTestCase):
         self.assertEqual(periode_juin.jours, 11)
 
         # « Mensuelles » : facturation normale de la campagne.
-        facture_juin = periode_juin._creer_facture()
-        facture_juin.action_post()
+        periode_juin._facturer()
         self.assertEqual(periode_juin.provision_base_kwh, 90.0, 'juin au réel')
         self.assertEqual(souscription.etat, 'en_attente_cloture', 'mai pas encore soldé')
 
         # « Réguls de clôture ».
         campagne = self._campagne(date(2024, 6, 1))
         with self._sans_appel_reseau():
-            notification = campagne.action_regulariser_clotures()
-        self.assertIn('Émises : 1', notification['params']['message'])
+            self._regulariser(campagne)
+        self.assertTrue(any('Émises : 1' in corps for corps in campagne.message_ids.mapped('body')))
 
         regularisations = souscription.regularisation_ids.filtered(lambda r: r.etat == 'facturee')
         self.assertEqual(len(regularisations), 1)
@@ -312,8 +312,7 @@ class TestRegulariserClotures(SouscriptionsTestCase):
         )
         self.assertEqual(periode_juin.provision_base_kwh, 200.0)
 
-        facture_juin = periode_juin._creer_facture()
-        facture_juin.action_post()
+        periode_juin._facturer()
         self.assertEqual(periode_juin.provision_base_kwh, 200.0, 'déjà facturée avant détection : aucun tampon')
 
         # Sortie détectée après coup : la clôture tombe rétroactivement dans
@@ -338,7 +337,7 @@ class TestRegulariserClotures(SouscriptionsTestCase):
 
         campagne = self._campagne(date(2024, 6, 1))
         with self._sans_appel_reseau():
-            campagne.action_regulariser_clotures()
+            self._regulariser(campagne)
 
         self.assertEqual(periode_juin.provision_base_kwh, 80.0, "l'écart est avalé : même conso au total")
         self.assertEqual(periode_juin.ecart_base_kwh, 0.0)
@@ -391,11 +390,46 @@ class TestRegulariserClotures(SouscriptionsTestCase):
 
         campagne = self._campagne(date(2024, 2, 1))
         with self._sans_appel_reseau():
-            campagne.action_regulariser_clotures()
+            self._regulariser(campagne)
         self.assertEqual(souscription.etat, 'resiliee')
         nb_regularisations = len(souscription.regularisation_ids)
 
         with self._sans_appel_reseau():
-            campagne.action_regulariser_clotures()
+            self._regulariser(campagne)
 
         self.assertEqual(len(souscription.regularisation_ids), nb_regularisations, 'plus dans la file : non-événement')
+
+    # --- Une erreur ne coûte que son contrat (#407) ---
+
+    def test_une_cloture_en_erreur_n_arrete_pas_les_autres(self):
+        self._grille_moulin('Grille Clôture Erreur')
+        contrats = self.env['souscription.souscription']
+        for i in (1, 2):
+            contrat = self._souscription_lissee(f'RSC-CLOTURE-ERR-{i}', f'PDL_CLOTURE_ERR_{i}')
+            self._periode_legacy(contrat, 1, energie_base_kwh=225.0)
+            contrat.date_fin = date(2024, 1, 31)
+            contrats |= contrat
+        ko, saine = contrats
+        facturer = type(ko.regularisation_ids)._facturer
+
+        def planter(regularisation):
+            facture = facturer(regularisation)
+            if regularisation.souscription_id == ko:
+                raise UserError('panne après émission')
+            return facture
+
+        campagne = self._campagne(date(2024, 2, 1))
+        with (
+            self._sans_appel_reseau(),
+            patch.object(type(ko.regularisation_ids), '_facturer', planter),
+            mute_logger('odoo.addons.souscriptions_odoo.models.core.souscription_campagne'),
+        ):
+            self._regulariser(campagne)
+
+        self.assertEqual(saine.etat, 'resiliee')
+        self.assertEqual(ko.etat, 'en_attente_cloture')
+        self.assertFalse(ko.regularisation_ids, 'rien ne reste de la tentative')
+        self.assertEqual(ko.periode_ids.provision_base_kwh, 200.0)
+        recap = next(corps for corps in campagne.message_ids.mapped('body') if 'Émises : 1' in corps)
+        self.assertIn('panne après émission', recap)
+        self.assertIn(f'data-oe-id="{ko.id}"', recap, 'lien vers le contrat fautif')

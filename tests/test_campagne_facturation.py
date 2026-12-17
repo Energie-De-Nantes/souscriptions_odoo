@@ -3,11 +3,10 @@
 Le DAG déclaré par `ETAPES_CAMPAGNE` : `pull_meta_periodes`/`sync_f15` sont les
 deux racines (les deux « vrais pulls ») ; chacun gate sa porte de vérif —
 `verif_periodes` (prereq : pull méta-périodes) et `verif_refacturations`
-(prereq : sync F15) ; `creer_factures` (prereq : les deux vérifs) et
-`emettre_factures` (prereq : créer) sont des étapes à signal dérivé. Les
-relevés d'index ne sont pas une étape : ils arrivent avec le pull des périodes.
+(prereq : sync F15) ; `facturer` (prereq : les deux vérifs et le mot du
+mois) est une étape à signal dérivé. Les relevés d'index ne sont pas une étape : ils arrivent avec le pull des périodes.
 
-Dans cette tranche, les étapes à signal dérivé (pull, créer, émettre) sont
+Dans cette tranche, les étapes à signal dérivé (pull, facturer) sont
 volontairement toujours « non faites » (leur signal arrive en #157, cf.
 ETAPES_CAMPAGNE) : seul le sous-DAG des portes manuelles est démontrable ici
 (AC #156 : "here they can be treated as not-yet-done").
@@ -81,22 +80,23 @@ class TestCampagneFacturationSpine(SouscriptionsTestCase):
 
     def test_validation_des_deux_portes_amont_debloque_letape_avale(self):
         """AC : valider une porte flippe les étapes avales de bloquée à
-        prête une fois TOUS leurs prérequis satisfaits. `creer_factures`
-        (prereq : vérif périodes + vérif refacturations, deux portes
-        manuelles) le démontre sans dépendre d'un signal dérivé (#157)."""
+        prête une fois TOUS leurs prérequis satisfaits. `facturer`
+        (prereq : trois portes manuelles, dont « Mot du mois » déjà validée
+        ici) le démontre sans dépendre d'un signal dérivé (#157)."""
         campagne = self._campagne()
         verif_periodes = self._etape(campagne, 'verif_periodes')
         verif_refacturations = self._etape(campagne, 'verif_refacturations')
-        creer_factures = self._etape(campagne, 'creer_factures')
-        self.assertEqual(creer_factures.etat_prerequis, 'bloquee')
+        self._etape(campagne, 'mot_du_mois').valide = True
+        facturer = self._etape(campagne, 'facturer')
+        self.assertEqual(facturer.etat_prerequis, 'bloquee')
 
         verif_periodes.write({'valide': True})
         campagne.etape_ids.invalidate_recordset()
-        self.assertEqual(creer_factures.etat_prerequis, 'bloquee', 'un seul des deux prérequis validé')
+        self.assertEqual(facturer.etat_prerequis, 'bloquee', 'un seul des deux prérequis validé')
 
         verif_refacturations.write({'valide': True})
         campagne.etape_ids.invalidate_recordset()
-        self.assertEqual(creer_factures.etat_prerequis, 'prete', 'les deux prérequis sont validés')
+        self.assertEqual(facturer.etat_prerequis, 'prete', 'les deux prérequis sont validés')
 
     def test_devalider_une_porte_reverrouille_letape_avale(self):
         """Symétrique : redescendre `valide` à False rebloque l'étape avale
@@ -104,14 +104,15 @@ class TestCampagneFacturationSpine(SouscriptionsTestCase):
         campagne = self._campagne()
         verif_periodes = self._etape(campagne, 'verif_periodes')
         verif_refacturations = self._etape(campagne, 'verif_refacturations')
-        creer_factures = self._etape(campagne, 'creer_factures')
+        self._etape(campagne, 'mot_du_mois').valide = True
+        facturer = self._etape(campagne, 'facturer')
         (verif_periodes | verif_refacturations).write({'valide': True})
         campagne.etape_ids.invalidate_recordset()
-        self.assertEqual(creer_factures.etat_prerequis, 'prete')
+        self.assertEqual(facturer.etat_prerequis, 'prete')
 
         verif_periodes.write({'valide': False})
         campagne.etape_ids.invalidate_recordset()
-        self.assertEqual(creer_factures.etat_prerequis, 'bloquee')
+        self.assertEqual(facturer.etat_prerequis, 'bloquee')
 
     def test_menu_cycle_facturation_sous_racine_souscriptions(self):
         """AC : le menu « Cycle de facturation » liste les campagnes."""

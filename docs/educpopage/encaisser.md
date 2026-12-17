@@ -118,7 +118,7 @@ livre. La date d'expiration ne sert plus alors qu'à ordonner la consommation.
 **FIFO par expiration, jamais de facture négative.** Quand une personne détient
 plusieurs chèques validés, on consomme d'abord celui qui expire le plus tôt, à
 hauteur du montant de la facture. Le reliquat attend la facture suivante.
-L'imputation se fait à l'émission de la facture — jamais sur un brouillon.
+L'imputation se fait à l'émission de la facture.
 
 **Après coup, c'est la main qui corrige.** Un rejet ou une expiration découverts
 après imputation se corrigent manuellement en comptabilité — aucun automatisme
@@ -159,4 +159,4 @@ ne détricote un paiement déjà imputé.
   [ADR 0026 — chèque énergie tiers-payeur](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/docs/adr/0026-cheque-energie-tiers-payeur-modele-propre-delegue-paiement.md),
   [ADR 0033 — encaissement une-clic attestation pure](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/docs/adr/0033-encaissement-une-clic-attestation-pure-reouverture-bornee-option-b.md),
   [ADR 0032 — le brouillon gouverne, gel à l'émission](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/docs/adr/0032-brouillon-gouverne-gel-a-lemission.md)
-  (l'imputation exige des écritures postées, donc jamais sur un brouillon).
+  (l'imputation exige des écritures comptabilisées).

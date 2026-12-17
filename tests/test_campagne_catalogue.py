@@ -36,15 +36,7 @@ _MODELE_PAR_CLE = {
     'drill_down': _MODELE_ETAPE,
     'reste_a_faire': _MODELE_CAMPAGNE,
     'amorcage': _MODELE_CAMPAGNE,
-}
-
-# `vidange.liste_travail`/`vidange.ok` vivent sur la Campagne ; `vidange.action`
-# est appelée sur le recordset RENDU par `liste_travail` (souscriptions pour
-# « créer factures », factures pour « émettre factures ») — seul endroit où
-# le modèle n'est pas uniforme d'une entrée à l'autre, câblé ici en dur.
-_MODELE_VIDANGE_ACTION = {
-    'creer_factures': 'souscription.souscription',
-    'emettre_factures': 'account.move',
+    'passage': _MODELE_CAMPAGNE,
 }
 
 
@@ -126,11 +118,7 @@ class TestCatalogueCampagneStructurel(TransactionCase):
     def test_type_derive_porte_toujours_une_cible_statut_ou_un_reste_a_faire(self):
         """Toute étape 'derive' doit déclarer `cible_statut` OU `reste_a_faire`
         (générique `_compute_fait`/`_compute_nb_reste_a_faire`, #342) — sinon
-        son reste-à-faire retomberait silencieusement à 0 pour toujours.
-        `reste_a_faire` seul (#314, `envoyer_factures`) : son signal
-        (`is_move_sent`) n'a pas de palier dans `_STATUTS_ORDONNES`
-        (qui s'arrête à « émise »), même raison que `preparer_prelevements`
-        (type 'action', déjà `reste_a_faire` seul)."""
+        son reste-à-faire retomberait silencieusement à 0 pour toujours."""
         for code, info in ETAPES_CAMPAGNE.items():
             if info.get('type') == 'derive':
                 self.assertTrue(
@@ -149,28 +137,9 @@ class TestCatalogueCampagneStructurel(TransactionCase):
                     f'{code}.{cle} : {modele!r} ne porte pas de méthode {methode!r}',
                 )
 
-    def test_les_methodes_de_vidange_existent_sur_leur_modele(self):
-        for code, info in ETAPES_CAMPAGNE.items():
-            vidange = info.get('vidange')
-            if not vidange:
-                continue
-            for cle in ('liste_travail', 'ok'):
-                methode = vidange[cle]
-                self.assertTrue(
-                    hasattr(self.env[_MODELE_CAMPAGNE], methode),
-                    f'{code}.vidange.{cle} : Campagne ne porte pas de méthode {methode!r}',
-                )
-            modele_action = _MODELE_VIDANGE_ACTION[code]
-            self.assertTrue(
-                hasattr(self.env[modele_action], vidange['action']),
-                f'{code}.vidange.action : {modele_action!r} ne porte pas de méthode {vidange["action"]!r}',
-            )
-            for cle in ('message_echec', 'libelle_reussite'):
-                self.assertIsInstance(vidange[cle], str, f'{code}.vidange.{cle} : devrait être une chaîne')
-
-    def test_vidange_presente_seulement_sur_les_deux_etapes_en_tache_de_fond(self):
-        codes_avec_vidange = {code for code, info in ETAPES_CAMPAGNE.items() if 'vidange' in info}
-        self.assertEqual(codes_avec_vidange, {'creer_factures', 'emettre_factures'})
+    def test_passage_seulement_sur_les_deux_etapes_en_tache_de_fond(self):
+        codes = {code for code, info in ETAPES_CAMPAGNE.items() if 'passage' in info}
+        self.assertEqual(codes, {'facturer', 'regulariser_clotures'})
 
     def test_amorcage_present_seulement_sur_les_trois_pulls(self):
         """AC #343, ADR 0036 : la frontière machine/humain est structurelle —

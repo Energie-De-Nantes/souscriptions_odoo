@@ -307,7 +307,8 @@ class TestCampagneFacturer(SouscriptionsTestCase):
     @mute_logger(LOG_ECHEC)
     def test_un_mois_en_erreur_n_emet_rien_pour_le_contrat(self):
         fevrier, mars = self._periode(self.souscription_base, 2), self._periode(self.souscription_base, 3)
-        mars.puissance_souscrite_periode = 0.0
+        # Une grille sans aucun prix à partir de mars.
+        self.env['grille.prix'].create({'name': 'Grille vide', 'date_debut': date(2024, 3, 1)})
         presta = self._presta()
 
         self._facturer()

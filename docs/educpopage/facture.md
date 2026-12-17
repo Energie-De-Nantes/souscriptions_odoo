@@ -55,6 +55,7 @@ C'est **le même document partout** : impression depuis la facture, pièce joint
 **On corrige sur la Période, jamais sur la facture.** C'est LA règle de la maison :
 
 - **avant la facturation**, il n'y a pas de facture du tout. On ajuste les quantités, on saisit un relevé, on corrige une estimation sur la Période, qui affiche le montant prévu ;
+- **un réglage faux se corrige sur le contrat** (tarif, puissance, provision…) : la Période pas encore facturée le reprend, sans toucher à ce que vous y avez saisi. Un mois plus ancien ne reprend pas un nouveau tarif tout seul : il attend dans la pile « À la main », et vous dites si le contrat était faux ou s'il a changé depuis ;
 - **au clic « Facturer »**, tout gèle d'un coup : les lignes, les relevés justificatifs, la Période elle-même. La facture et sa période racontent pour toujours la même histoire ;
 - **ensuite**, la facture est définitive. Toute correction passe par un **avoir** ou une régularisation — jamais par une remise en brouillon.
 

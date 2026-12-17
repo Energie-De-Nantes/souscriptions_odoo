@@ -23,6 +23,11 @@ méritent une attention régulière :
 - **En attente de clôture** : la liste de travail des sorties — chaque contrat qui s'y trouve
   attend qu'on solde son départ (voir [regulariser](regulariser.md), section « La sortie d'un·e usager·ère »).
 
+Le menu **Contrats à régler** rassemble, toute l'année, les contrats dont la facture ne pourrait pas
+partir ou être encaissée : pas d'adresse mail, pas de mode de paiement, prélèvement sans IBAN ou sans
+mandat actif. Chaque ligne dit quoi faire et disparaît quand c'est corrigé. La facturation n'attend
+pas : la facture est juste, c'est la suite qui coincerait.
+
 Le filtre **Archivée** retrouve les contrats archivés (ruban « Archivée » sur la fiche) : ils
 disparaissent des listes courantes mais restent consultables.
 

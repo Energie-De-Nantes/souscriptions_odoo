@@ -1,11 +1,11 @@
 """
 Tests du snapshot contractuel typé de la Période (issue #14, ADR 0005/0006).
 
-À la création, la Période fige les paramètres contractuels de la Souscription
-sous une forme *typée* : `type_tarif_periode` est une clé de sélection
-(`base`/`hphc`, jamais le libellé traduit `"Base"`) et
-`puissance_souscrite_periode` un nombre (kVA, jamais la chaîne `"6 kVA"`). La
-composition de facture lit ces valeurs directement, sans parsing.
+La Période recopie les paramètres contractuels de la Souscription sous une
+forme *typée* : `type_tarif_periode` est une clé de sélection (`base`/`hphc`,
+jamais le libellé traduit `"Base"`) et `puissance_souscrite_periode` un nombre
+(kVA, jamais la chaîne `"6 kVA"`). La composition de facture lit ces valeurs
+directement, sans parsing.
 """
 
 from datetime import date
@@ -116,12 +116,15 @@ class TestPeriodeSnapshotType(SouscriptionsTestCase):
 
         self.assertEqual(periode.ref_situation_contractuelle, 'RSC0001234')
 
-    def test_snapshot_rsc_ne_suit_pas_un_changement_ulterieur(self):
-        """Un changement de RSC sur la Souscription après coup ne modifie pas la
-        RSC déjà snapshottée sur une Période existante (historisation, ADR 0006)."""
+    def test_snapshot_rsc_suit_le_contrat_jusqu_a_la_facture(self):
+        """Une RSC corrigée sur le contrat passe à la Période tant qu'elle n'est
+        pas facturée, jamais après (ADR 0006, amendé #416)."""
         self.souscription_base.ref_situation_contractuelle = 'RSC_INITIALE'
-        periode = self._periode(self.souscription_base)
+        periode = self._periode(self.souscription_base, energie_base_kwh=100.0)
 
-        self.souscription_base.ref_situation_contractuelle = 'RSC_NOUVELLE'
+        self.souscription_base.ref_situation_contractuelle = 'RSC_CORRIGEE'
+        self.assertEqual(periode.ref_situation_contractuelle, 'RSC_CORRIGEE')
 
-        self.assertEqual(periode.ref_situation_contractuelle, 'RSC_INITIALE')
+        periode._facturer()
+        self.souscription_base.ref_situation_contractuelle = 'RSC_ENCORE'
+        self.assertEqual(periode.ref_situation_contractuelle, 'RSC_CORRIGEE')

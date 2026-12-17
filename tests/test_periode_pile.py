@@ -82,11 +82,12 @@ class TestPeriodePile(SouscriptionsTestCase):
         self.assertTrue(fevrier.a_la_main, 'la signature ne vaut que pour son mois')
 
     def test_alertes_sans_bloquer(self):
-        self.souscription_base.mode_paiement = False
+        self.souscription_base.write({'mode_paiement': False, 'ref_situation_contractuelle': RSC})
         periode = self._periode(qualite='estimée', energie_base_kwh=280.0, puissance_moyenne_kva=9.0)
         self.assertFalse(periode.a_la_main)
-        for attendu in ('estimée', '9 kVA', 'mode de paiement'):
+        for attendu in ('estimée', '9 kVA'):
             self.assertIn(attendu, periode.alertes)
+        self.assertIn('Mode de paiement manquant', periode.contrat_a_regler)
 
     # --- Signature ---
 

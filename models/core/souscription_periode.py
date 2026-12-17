@@ -3,6 +3,11 @@ from dateutil.relativedelta import relativedelta
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 
+PROVISIONS = ('provision_base_kwh', 'provision_hp_kwh', 'provision_hc_kwh')
+# Réglages recopiés du contrat qu'un humain peut aussi saisir sur la Période ; les
+# autres sont en lecture seule.
+REGLAGES_SAISISSABLES = (*PROVISIONS, 'lignes_a_la_main')
+
 
 class SouscriptionPeriode(models.Model):
     _name = 'souscription.periode'
@@ -27,16 +32,16 @@ class SouscriptionPeriode(models.Model):
     pdl = fields.Char(string='pdl', readonly=True)
 
     # Identité electricore (ADR 0010, ADR 0020 §3) : la Période snapshotte la RSC
-    # de la Souscription à sa création — même logique que le snapshot des
+    # de la Souscription — même logique que le snapshot des
     # paramètres contractuels (ADR 0006).
     ref_situation_contractuelle = fields.Char(
         string='RSC (référence situation contractuelle)',
         readonly=True,
-        help='RSC de la Souscription au moment de la création de cette période '
-        "(snapshot) — support de la clé d'idempotence (RSC, mois) du pull electricore.",
+        help='RSC de la Souscription, figée à la facturation '
+        "— support de la clé d'idempotence (RSC, mois) du pull electricore.",
     )
 
-    # Calendrier de comptage figé à la création (copie de la souscription, ADR 0005).
+    # Calendrier de comptage (copie de la souscription, ADR 0005).
     # Pilote le niveau de saisie de l'énergie (voir la cascade plus bas).
     config_cadrans = fields.Selection(
         [('base', 'Base (mono-index)'), ('hp_hc', 'HP/HC'), ('4_cadrans', '4 cadrans saisonniers')],
@@ -130,21 +135,20 @@ class SouscriptionPeriode(models.Model):
     # Corrigeable à la main (#406) : jours offerts, entrée ou sortie décalée.
     jours = fields.Integer(compute='_compute_jours', store=True, readonly=False)
 
-    # Snapshot contractuel figé à la création (historisation typée — #14).
-    # Ces valeurs peuvent changer dans la souscription ; la période garde celles
-    # du moment, sous une forme *typée* (clé de sélection / nombre) que la
-    # facturation lit sans parsing.
+    # Réglages recopiés du contrat (historisation typée — #14), sous une forme
+    # *typée* (clé de sélection / nombre) que la facturation lit sans parsing. Ils
+    # suivent le contrat jusqu'à la facture (`_suivre_contrat`, #416), puis sont figés.
     type_tarif_periode = fields.Selection(
         [('base', 'Base'), ('hphc', 'Heures Pleines / Heures Creuses')],
         string='Type tarif (période)',
         readonly=True,
-        help='Type de tarif au moment de la création de cette période',
+        help='Type de tarif du contrat pour cette période',
     )
 
     tarif_solidaire_periode = fields.Boolean(
         string='Tarif solidaire (période)',
         readonly=True,
-        help='État du tarif solidaire au moment de la création de cette période',
+        help='Tarif solidaire du contrat pour cette période',
     )
 
     regime_prix_periode = fields.Selection(
@@ -152,25 +156,24 @@ class SouscriptionPeriode(models.Model):
         string='Régime de prix (période)',
         default='standard',
         readonly=True,
-        help='Régime de prix de la Souscription au moment de la création de '
-        'cette période (snapshot, ADR 0006) — sélectionne la Grille de prix '
+        help='Régime de prix du contrat pour cette période (ADR 0006) — sélectionne la Grille de prix '
         'par (régime, date de fin de période) lors de la facturation.',
     )
 
     lisse_periode = fields.Boolean(
-        string='Lissé (période)', readonly=True, help='État du lissage au moment de la création de cette période'
+        string='Lissé (période)', readonly=True, help='Lissage du contrat pour cette période'
     )
 
     puissance_souscrite_periode = fields.Float(
         string='Puissance souscrite (période, kVA)',
         readonly=True,
-        help='Puissance souscrite (kVA) au moment de la création de cette période',
+        help='Puissance souscrite (kVA) du contrat pour cette période',
     )
 
     coeff_pro_periode = fields.Float(
         string='Coefficient PRO (période)',
         readonly=True,
-        help='Coefficient PRO au moment de la création de cette période',
+        help='Coefficient PRO du contrat pour cette période',
     )
 
     # Relevés d'index utilisés pour le calcul d'énergie (ADR 0015). Justificatif
@@ -270,39 +273,11 @@ class SouscriptionPeriode(models.Model):
     def create(self, vals_list):
         for vals in vals_list:
             sous = self.env['souscription.souscription'].browse(vals['souscription_id'])
-
-            # Snapshot typé de l'état de la souscription au moment de la création
-            # (#14) : la clé de tarif (pas le libellé) et la puissance en kVA (pas
-            # "6 kVA") — la facturation les lit sans parsing.
-            vals.update(
-                {
-                    'type_tarif_periode': sous.type_tarif,
-                    'tarif_solidaire_periode': sous.tarif_solidaire,
-                    'regime_prix_periode': sous.regime_prix,
-                    'lisse_periode': sous.lisse,
-                    'puissance_souscrite_periode': float(sous.puissance_souscrite) if sous.puissance_souscrite else 0.0,
-                    'coeff_pro_periode': sous.coeff_pro,
-                    'pdl': sous.pdl,  # Copie du PDL aussi
-                    'config_cadrans': sous.config_cadrans or ('4_cadrans' if sous.type_tarif == 'hphc' else 'base'),
-                    # Snapshot de la RSC (ADR 0010, ADR 0020 §3) : même logique que
-                    # le snapshot des paramètres contractuels (ADR 0006).
-                    'ref_situation_contractuelle': sous.ref_situation_contractuelle,
-                }
-            )
-
-            # Provisions par cadran selon type de tarif — source unique
-            # souscription._provisions_cadrans() (#73) : hp/hc explicites
-            # (peuplées par le raccordement) priment, sinon répartition 70/30
-            # de la mensuelle. La répartition ne vit qu'à cet unique endroit.
-            # N'écrase jamais une provision déjà fournie explicitement à create()
-            # (saisie manuelle d'une période, tests).
-            if sous.lisse:
-                provisions = sous._provisions_cadrans()
-                if sous.type_tarif == 'base':
-                    vals.setdefault('provision_base_kwh', provisions['base'])
-                else:  # HP/HC
-                    vals.setdefault('provision_hp_kwh', provisions['hp'])
-                    vals.setdefault('provision_hc_kwh', provisions['hc'])
+            for champ, valeur in sous._reglages_periode().items():
+                if champ in REGLAGES_SAISISSABLES:
+                    vals.setdefault(champ, valeur)  # une saisie explicite prime
+                else:
+                    vals[champ] = valeur
 
         return super().create(vals_list)
 

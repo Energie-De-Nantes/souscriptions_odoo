@@ -34,6 +34,7 @@
                        decoration-warning="statut_communication == 'non_communicante'"
                        optional="show"/>
                 <field name="has_changement" optional="show"/>
+                <field name="alertes" optional="show"/>
                 <field name="turpe_fixe" optional="hide"/>
                 <field name="turpe_variable" optional="hide"/>
                 <field name="facture_id"/>
@@ -58,6 +59,9 @@
                 <header>
                     <button name="action_verifier" type="object" string="Vérifié à la main" class="btn-primary"
                             invisible="not a_la_main"/>
+                    <button name="action_reprendre_contrat" type="object" string="Reprendre les réglages du contrat"
+                            confirm="Ce mois sera facturé avec les réglages actuels du contrat. Si le tarif ou le lissage change, la provision est reprise aussi."
+                            invisible="not raisons or 'reglages' not in raisons"/>
                 </header>
                 <sheet>
                     <field name="a_la_main" invisible="1"/>
@@ -76,6 +80,9 @@
                     </div>
                     <div class="alert alert-info" role="status" invisible="not alertes">
                         À regarder : <field name="alertes" class="oe_inline" readonly="1"/>
+                    </div>
+                    <div class="alert alert-info" role="status" invisible="not contrat_a_regler or facture_id">
+                        Sur le contrat <field name="contrat_a_regler" readonly="1"/>
                     </div>
                     <group>
                         <group string="Période">
@@ -301,6 +308,7 @@
                 <field name="montant_prevu" optional="show"/>
                 <field name="a_la_main_depuis" widget="remaining_days"/>
                 <field name="alertes" optional="show"/>
+                <field name="contrat_a_regler" optional="show"/>
             </list>
         </field>
     </record>

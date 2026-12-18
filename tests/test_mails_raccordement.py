@@ -158,7 +158,7 @@ class TestPackBienvenueRaccordement(SouscriptionsTestMixin, TransactionCase):
 
         mails = self._mails(souscription)
         self.assertEqual(len(mails), 1)
-        self.assertEqual(mails.subject, self.template_particulier.subject)
+        self.assertEqual(mails.subject, f'Bienvenue à {self.env.company.name} !')
         self.assertEqual(mails.recipient_ids, souscription.partner_id, 'Le pack part au contact de la demande')
         self.assertTrue(mails.attachment_ids, 'La CP devrait partir en pièce jointe (report_template_ids)')
 
@@ -202,7 +202,7 @@ class TestPackBienvenueRaccordement(SouscriptionsTestMixin, TransactionCase):
         sont configurables et partent avec le mail."""
         piece_jointe = self.env['ir.attachment'].create(
             {
-                'name': "Guide d'accueil EDN.pdf",
+                'name': "Guide d'accueil.pdf",
                 'raw': b'fake pdf content',
             }
         )
@@ -214,4 +214,4 @@ class TestPackBienvenueRaccordement(SouscriptionsTestMixin, TransactionCase):
 
         mails = self._mails(souscription)
         noms = mails.attachment_ids.mapped('name')
-        self.assertIn("Guide d'accueil EDN.pdf", noms)
+        self.assertIn("Guide d'accueil.pdf", noms)

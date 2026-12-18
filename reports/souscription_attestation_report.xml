@@ -21,7 +21,7 @@
                     <div class="page fe_wrap">
                         <!-- Styles `fe_*` : bundle de marque partagé (report_brand.scss). -->
 
-                        <div class="fe_eyebrow">Énergie de Nantes — fournisseur d'électricité</div>
+                        <div class="fe_eyebrow"><t t-out="souscription.env.company.name"/> — fournisseur d'électricité</div>
                         <div class="fe_invoice_no">Attestation de fourniture</div>
                         <div class="fe_sub">Référence contrat <span t-field="souscription.name"/></div>
 
@@ -62,7 +62,7 @@
                         </table>
 
                         <p class="fe_muted" style="font-size:10.5px; margin-top:18px;">
-                            Attestation établie par Énergie de Nantes à la demande du·de la titulaire,
+                            Attestation établie par <t t-out="souscription.env.company.name"/> à la demande du·de la titulaire,
                             pour faire valoir ce que de droit.
                         </p>
                     </div>

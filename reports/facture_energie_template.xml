@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Facture d'électricité — design moderne aux couleurs EDN (teal + accent jaune),
+    <!-- Facture d'électricité — design moderne aux couleurs de la marque (static/src/scss/report_brand.scss),
          adapté aux modèles du module (souscription.souscription, souscription.periode)
          au lieu des champs Studio x_* / sale.order de la prod.
 
@@ -112,7 +112,6 @@
                                 <div class="fe_kv">
                                     <div><span class="k">PDL </span><span class="v" t-field="souscription.pdl"/></div>
                                     <div t-if="souscription.ref_compteur"><span class="k">Réf. compteur </span><span class="v" t-field="souscription.ref_compteur"/></div>
-                                    <div class="fe_muted">Mix : hydro-électricité et éolien</div>
                                 </div>
                             </div>
                         </td>
@@ -275,18 +274,20 @@
                     <div t-if="o.mode_paiement == 'monnaie_locale'" class="fe_callout">
                         <strong>Paiement.</strong> En tant que payeur·euse en Moneko, nous vous invitons
                         à réaliser le paiement d'ici le 10 de ce mois, sur votre compte Moneko :
-                        rubrique « Opérations », « effectuer un virement », tapez EDN dans la barre de
-                        recherche et entrez le montant de votre facture.
+                        rubrique « Opérations », « effectuer un virement »,
+                        tapez <t t-out="o.nom_moneko"/> dans la barre de recherche et entrez le montant
+                        de votre facture.
                     </div>
                 </div>
 
                 <!-- ===== Mentions légales ===== -->
                 <div t-if="o.move_type == 'out_invoice'" class="no-page-break" style="margin-top:18px;">
                     <div class="fe_section">S'informer</div>
+                    <!-- Propre au fournisseur (grille tarifaire, CGV, origine de
+                         l'électricité…) : un réglage, jamais du code (#410). -->
+                    <div t-if="not is_html_empty(o.mentions_facture)" class="fe_legal fe_mentions" t-field="o.mentions_facture"/>
+                    <!-- Communes à tout fournisseur d'électricité. -->
                     <ul class="fe_legal">
-                        <li>Grille tarifaire : <a href="https://energie-de-nantes.fr/souscrire/">energie-de-nantes.fr/souscrire</a>. Nos tarifs ne sont pas réglementés, mais décidés collectivement.</li>
-                        <li>CGV : souscription d'un an renouvelable par tacite reconduction (art. 2.3) ; résiliation de plein droit quand vous voulez (art. 3.2).</li>
-                        <li>Sans compteur Linky, transmettez vos index la veille du 1er du mois pour qu'ils soient pris en compte.</li>
                         <li>Pas d'escompte pour paiement anticipé.</li>
                         <li>Passée la date d'échéance, la fourniture pourra être réduite suivant les CGV et les délais légaux.</li>
                         <li>Vos droits et démarches : <a href="http://www.energie-info.fr">energie-info.fr</a>. En cas de litige non résolu sous deux mois : <a href="http://www.energie-mediateur.fr">energie-mediateur.fr</a> — Médiateur national de l'énergie, Libre réponse n° 59252, 75443 Paris cedex 09, n° vert 0800 112 212.</li>

@@ -24,6 +24,10 @@
                      plats. Absence de ligne = pas de mention (pas d'acte = pas de preuve). -->
                 <t t-set="acceptation_cgv" t-value="souscription._dernier_acte('acceptation_cgv')"/>
                 <t t-set="renonciation_retractation" t-value="souscription._dernier_acte('renonciation_retractation')"/>
+                <!-- Textes propres au fournisseur (#410) : `sudo()`, les réglages ne
+                     se lisent qu'au groupe facturiste et ce document part aussi en
+                     pièce jointe d'un mail automatique. -->
+                <t t-set="reglages" t-value="souscription.env['souscription.mail.config'].sudo().search([], limit=1)"/>
                 <t t-call="web.external_layout">
                     <div class="page fe_wrap">
                         <!-- Styles `fe_*` : bundle de marque partagé (report_brand.scss). -->
@@ -106,9 +110,9 @@
                         <!-- ===== Déclarations et consentements ===== -->
                         <div class="fe_section">Déclarations du·de la souscripteur·rice</div>
                         <ul class="fe_legal" style="font-size:11.5px;">
-                            <li>Je choisis Énergie de Nantes comme fournisseur d'électricité pour le point de livraison ci-dessus.</li>
+                            <li>Je choisis <t t-out="souscription.env.company.name"/> comme fournisseur d'électricité pour le point de livraison ci-dessus.</li>
                             <li>J'accepte les conditions générales de vente (CGV), qui complètent et encadrent les présentes conditions particulières.</li>
-                            <li>J'adhère à l'association Énergie de Nantes.</li>
+                            <li t-if="reglages.declaration_contrat" t-out="reglages.declaration_contrat"/>
                             <li>
                                 Mode de paiement retenu :
                                 <strong>

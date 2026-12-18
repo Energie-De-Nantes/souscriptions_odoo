@@ -161,3 +161,72 @@ class TestFactureTvaParTaux(_Rendu):
         html = self._pdf_html(facture)
 
         self.assertRegex(html, _montant(facture.amount_total))
+
+
+@tagged('souscriptions', 'souscriptions_template', 'souscriptions_documents', 'post_install', '-at_install')
+class TestTextesReglables(_Rendu):
+    """Rien de propre à un fournisseur dans le code : le nom vient de la
+    société, les textes des réglages. Vides, ils ne laissent aucun résidu."""
+
+    CP = 'souscriptions_odoo.souscription_conditions_particulieres_document'
+    ATTESTATION = 'souscriptions_odoo.souscription_attestation_document'
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.env.company.name = 'Fournisseur Test SCIC'
+
+    def test_reglages_vides_aucun_residu(self):
+        self._reglages().write({'nom_moneko': False, 'mentions_facture': False, 'declaration_contrat': False})
+        facture = self._facture(mode_paiement='monnaie_locale')
+
+        html = self._pdf_html(facture)
+
+        # Sans nom Moneko réglé, celui de la société.
+        self.assertIn('tapez Fournisseur Test SCIC dans la barre', html)
+        # Les mentions communes à tout fournisseur restent, sans bloc vide.
+        self.assertIn("Pas d'escompte pour paiement anticipé", html)
+        self.assertIn('energie-mediateur.fr', html)
+        self.assertNotIn('fe_mentions', html)
+        self.assertIn('tape Fournisseur Test SCIC dans la barre', self._mail(facture))
+        self.assertNotIn('<li></li>', self._document_html(self.CP, self.souscription_base))
+
+    def test_reglages_remplis_apparaissent(self):
+        self._reglages().write(
+            {
+                'nom_moneko': 'FTEST',
+                'mentions_facture': '<p>Grille tarifaire : <a href="https://exemple.org/tarifs">exemple.org</a></p>',
+                'declaration_contrat': 'Adhésion à la coopérative de test.',
+            }
+        )
+        facture = self._facture(mode_paiement='monnaie_locale')
+
+        html = self._pdf_html(facture)
+
+        self.assertIn('tapez FTEST dans la barre', html)
+        self.assertIn('https://exemple.org/tarifs', html)
+        self.assertIn('fe_mentions', html)
+        self.assertIn('tape FTEST dans la barre', self._mail(facture))
+        self.assertIn(
+            '<li>Adhésion à la coopérative de test.</li>', self._document_html(self.CP, self.souscription_base)
+        )
+
+    def test_nom_de_la_societe_sur_les_documents(self):
+        cp = self._document_html(self.CP, self.souscription_base)
+        self.assertIn('Je choisis Fournisseur Test SCIC comme fournisseur', cp)
+        self.assertNotIn('kVA kVA', cp)
+
+        attestation = self._document_html(self.ATTESTATION, self.souscription_base)
+        self.assertIn('Fournisseur Test SCIC — fournisseur', attestation)
+        self.assertIn('établie par Fournisseur Test SCIC', attestation)
+        self.assertNotIn('kVA kVA', attestation)
+
+    def test_nom_de_la_societe_dans_les_mails(self):
+        facture = self._facture()
+        self.assertIn('Fournisseur Test SCIC', self._mail(facture, 'subject'))
+        self.assertIn("L'équipe Fournisseur Test SCIC", self._mail(facture))
+
+        bienvenue = self.env.ref('souscriptions_odoo.mail_template_bienvenue_particulier')
+        ids = self.souscription_base.ids
+        self.assertIn('Fournisseur Test SCIC', bienvenue._render_field('subject', ids)[ids[0]])
+        self.assertIn("L'équipe Fournisseur Test SCIC", bienvenue._render_field('body_html', ids)[ids[0]])

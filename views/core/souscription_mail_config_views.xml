@@ -4,12 +4,19 @@
         <field name="name">souscription.mail.config.form</field>
         <field name="model">souscription.mail.config</field>
         <field name="arch" type="xml">
-            <form string="Configuration des mails">
+            <form string="Textes des mails et documents">
                 <sheet>
                     <group string="Moneko">
                         <field name="qr_code_moneko" widget="image"/>
+                        <field name="nom_moneko"/>
+                    </group>
+                    <group string="Conditions particulières">
+                        <field name="declaration_contrat"/>
                     </group>
                     <notebook>
+                        <page string="Facture : mentions">
+                            <field name="mentions_facture"/>
+                        </page>
                         <!-- Textes permanents (#316, ADR 0034) : éditables par le
                              groupe Facturiste (group_souscriptions_manager) sans
                              group_system ni group_erp_manager — cf. ACL. -->
@@ -32,7 +39,7 @@
          vue liste, pas de bouton « Nouveau » : un seul enregistrement posé
          par data/souscription_mail_config_data.xml. -->
     <record id="action_souscription_mail_config" model="ir.actions.act_window">
-        <field name="name">Configuration des mails</field>
+        <field name="name">Textes des mails et documents</field>
         <field name="res_model">souscription.mail.config</field>
         <field name="view_mode">form</field>
         <field name="res_id" eval="ref('souscription_mail_config_singleton')"/>
@@ -41,7 +48,7 @@
 
     <menuitem
         id="menu_souscription_mail_config"
-        name="Configuration des mails"
+        name="Textes des mails et documents"
         parent="menu_souscription_root"
         action="action_souscription_mail_config"
         groups="souscriptions_odoo.group_souscriptions_manager"

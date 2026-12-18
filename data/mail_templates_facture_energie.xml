@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <!-- Facture d'énergie : Envoi (#313, étendu #316, ADR 0034) — remplace les
-         deux copies de production (« Facture : Envoi EDN » / « Facture :
-         Envoi EDN Moneko ») ET la matrice (situation × mode de paiement)
+         deux copies de production (prélèvement / Moneko) ET la matrice (situation × mode de paiement)
          choisie à la main en prod pour les Régularisations. UN SEUL corps qui
          branche, jamais N modèles (ADR 0034 « les mails sans mois ») : une
          phrase d'ouverture par situation (mensuelle / régularisation-facture
@@ -89,7 +88,7 @@
             <field name="name">Facture d'énergie : Envoi</field>
             <field name="model_id" ref="account.model_account_move"/>
             <field name="use_default_to" eval="False"/>
-            <field name="subject">Votre facture Énergie De Nantes {{ object.name or '' }}</field>
+            <field name="subject">Votre facture {{ object.company_id.name }} {{ object.name or '' }}</field>
             <field name="partner_to">{{ object.partner_id.id }}</field>
             <field name="lang">{{ object.partner_id.lang }}</field>
             <field name="auto_delete" eval="True"/>
@@ -150,7 +149,8 @@
                             <p>
                                 En tant que payeur·euse en Moneko, nous t'invitons à réaliser le paiement
                                 d'ici le 10 de ce mois, sur ton compte Moneko : rubrique « Opérations »,
-                                « effectuer un virement », tape EDN dans la barre de recherche et entre
+                                « effectuer un virement »,
+                                tape <t t-out="object.nom_moneko"/> dans la barre de recherche et entre
                                 le montant de ta facture.
                             </p>
                             <t t-if="object.qr_moneko_image_url">
@@ -203,7 +203,7 @@
                     <t t-if="not is_html_empty(object.invoice_user_id.signature)">
                         <t t-out="object.invoice_user_id.signature or ''"/>
                     </t>
-                    <p>A très bientôt !<br/>L'équipe Énergie De Nantes</p>
+                    <p>A très bientôt !<br/>L'équipe <t t-out="object.company_id.name"/></p>
                 </div>
             </field>
         </record>

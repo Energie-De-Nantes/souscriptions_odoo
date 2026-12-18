@@ -53,8 +53,12 @@ $marque-yellow-text: #7a5d00; // texte sur fond jaune
 .fe_totals td:last-child { text-align:right; white-space:nowrap; }
 .fe_totals .o_total td { border-top:2px solid $marque-teal !important; font-weight:700; color:$marque-teal; font-size:15px; padding-top:8px; }
 .fe_totals .reste td { border-top:1px solid #dcebe6 !important; font-weight:700; }
-.fe_mentions { margin-bottom:4px; }
+.fe_mentions { margin-bottom:4px; padding-left:0 !important; }
 .fe_mentions p, .fe_mentions ul { margin:0 0 2px; }
+/* Même retrait que la liste des mentions communes, juste en dessous. */
+.fe_mentions ul { padding-left:16px; }
+/* Un bloc ne se coupe pas entre deux pages : son titre ne reste pas seul en bas. */
+.fe_wrap .no-page-break { page-break-inside:avoid; }
 .fe_callout { background:#eef6f3; border-radius:8px; padding:10px 13px; font-size:11.5px; color:#374151; }
 .fe_badge { display:inline-block; padding:1px 9px; border-radius:999px; font-size:10px; font-weight:700; }
 .fe_badge_reel { background:$marque-teal; color:#ffffff; }

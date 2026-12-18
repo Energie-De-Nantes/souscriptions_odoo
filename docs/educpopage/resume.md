@@ -109,7 +109,7 @@ dans un journal où rien ne s'efface : c'est lui, la preuve.
       les Régularisations, les Règlements en attente, les Chèques énergie et
       le tableau des raccordements.
     - Le rôle **gestionnaire** (« Souscriptions / Gestionnaire » dans Odoo) voit en plus les menus de réglage :
-      **Grilles de Prix**, **Configuration des mails** et les **Étapes de
+      **Grilles de Prix**, **Textes des mails et documents** et les **Étapes de
       raccordement** (la configuration du tableau d'accueil).
     - Le menu **Paramètres** (le réglage du journal d'encaissement de la
       monnaie locale) demande, lui, les droits de configuration comptable.

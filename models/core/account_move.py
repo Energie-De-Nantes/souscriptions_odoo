@@ -157,6 +157,10 @@ class AccountMove(models.Model):
         string='Texte permanent : accusé de clôture', compute='_compute_textes_permanents_regul'
     )
 
+    # Textes propres au fournisseur (#410), même foyer et même idiome.
+    mentions_facture = fields.Html(string='Mentions de la facture', compute='_compute_textes_permanents_regul')
+    nom_moneko = fields.Char(string='Nom à chercher dans Moneko', compute='_compute_textes_permanents_regul')
+
     @api.depends()
     def _compute_textes_permanents_regul(self):
         config = self.env['souscription.mail.config'].sudo().search([], limit=1)
@@ -164,6 +168,8 @@ class AccountMove(models.Model):
             move.texte_regul_difficultes = config.texte_regul_difficultes if config else False
             move.texte_regul_appel_don = config.texte_regul_appel_don if config else False
             move.texte_regul_cloture = config.texte_regul_cloture if config else False
+            move.mentions_facture = config.mentions_facture
+            move.nom_moneko = config.nom_moneko or move.company_id.name
 
     # === Émission (#407, ADR 0032 amendé) ===
 

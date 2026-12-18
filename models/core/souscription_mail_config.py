@@ -63,6 +63,25 @@ class SouscriptionMailConfig(models.Model):
         'accusé de prise en compte de la résiliation, registre du départ. Vide -> aucun bloc.',
     )
 
+    # Textes propres au fournisseur (#410, PRD #403 décision 12) : rien de tel
+    # dans le code. Le nom, le logo, le site et le mail viennent de la société ;
+    # ne vit ici que ce que la société ne porte pas. Vides -> aucun bloc.
+    nom_moneko = fields.Char(
+        string='Nom à chercher dans Moneko',
+        help='Le nom sous lequel les payeur·euses en monnaie locale trouvent le compte, cité sur la '
+        'facture et dans son mail. Vide -> le nom de la société.',
+    )
+    mentions_facture = fields.Html(
+        string='Mentions de la facture',
+        help="Imprimées sous « S'informer », avant les mentions communes à tout fournisseur : grille "
+        "tarifaire, conditions générales, origine de l'électricité, transmission des index… Vide -> aucun bloc.",
+    )
+    declaration_contrat = fields.Char(
+        string='Déclaration propre au fournisseur',
+        help="Ajoutée aux déclarations des conditions particulières (par exemple l'adhésion à la structure). "
+        'Vide -> aucune ligne.',
+    )
+
     def _qr_moneko_image_url(self):
         """URL affichable par un·e destinataire NON AUTHENTIFIÉ·E dans son
         client mail (#313, ADR 0034 § « Conséquences non évidentes »). `False` si

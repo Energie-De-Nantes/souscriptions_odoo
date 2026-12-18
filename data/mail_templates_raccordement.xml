@@ -6,7 +6,7 @@
              chez Enedis. Un template par situation d'entrée ; le rassurage
              tient le rôle d'accusé de prise en compte, les conditions
              particulières partant plus tard, complètes (pack de bienvenue,
-             #103). Wording provisoire, le définitif viendra d'EDN.
+             #103). Wording provisoire, le définitif viendra du fournisseur.
              use_default_to=False : le défaut True (Odoo 19) ignorerait
              email_to au profit de _message_get_default_recipients(), vide
              pour raccordement.demande (contact_email n'y est pas reconnu). -->
@@ -26,7 +26,7 @@
                         que le raccordement sera effectif.
                     </p>
                     <p>Les conditions particulières complètes de votre contrat vous parviendront à cette étape.</p>
-                    <p>L'équipe Énergie De Nantes</p>
+                    <p>L'équipe <t t-out="object.company_id.name"/></p>
                 </div>
             </field>
         </record>
@@ -46,7 +46,7 @@
                         dès que le changement sera effectif.
                     </p>
                     <p>Les conditions particulières complètes de votre contrat vous parviendront à cette étape.</p>
-                    <p>L'équipe Énergie De Nantes</p>
+                    <p>L'équipe <t t-out="object.company_id.name"/></p>
                 </div>
             </field>
         </record>

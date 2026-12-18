@@ -7,9 +7,9 @@
              report_template_ids (rendu par record, même report que le bouton
              manuel de la Souscription), + documents d'accueil statiques
              configurables (attachment_ids du template). Trois variantes
-             reprenant les contenus du pack prod « Bienvenue à EDN », choisies
+             reprenant les contenus du pack de production, choisies
              par les faits de la demande (PRO / solidaire / particulier).
-             Wording provisoire, le définitif viendra d'EDN.
+             Wording provisoire, le définitif viendra du fournisseur.
              use_default_to=False : le défaut True (Odoo 19) court-circuiterait
              partner_to au profit de _message_get_default_recipients() —
              destinataire explicite plutôt qu'implicite. -->
@@ -18,21 +18,21 @@
             <field name="name">Raccordement — pack de bienvenue (particulier)</field>
             <field name="model_id" ref="model_souscription_souscription"/>
             <field name="use_default_to" eval="False"/>
-            <field name="subject">Bienvenue à Énergie De Nantes !</field>
+            <field name="subject">Bienvenue à {{ env.company.name }} !</field>
             <field name="partner_to">{{ object.partner_id.id }}</field>
             <field name="report_template_ids" eval="[(6, 0, [ref('action_souscription_conditions_particulieres')])]"/>
             <field name="body_html" type="html">
                 <div style="margin: 0px; padding: 0px;">
                     <p>Bonjour,</p>
                     <p>
-                        Bienvenue à Énergie De Nantes ! Votre abonnement <t t-out="object.name"/> (PDL
+                        Bienvenue à <t t-out="env.company.name"/> ! Votre abonnement <t t-out="object.name"/> (PDL
                         <t t-out="object.pdl"/>) est désormais validé et actif.
                     </p>
                     <p>
                         Vous trouverez ci-joint vos conditions particulières complètes, ainsi que quelques
                         documents utiles pour bien démarrer avec nous.
                     </p>
-                    <p>L'équipe Énergie De Nantes</p>
+                    <p>L'équipe <t t-out="env.company.name"/></p>
                 </div>
             </field>
         </record>
@@ -41,21 +41,21 @@
             <field name="name">Raccordement — pack de bienvenue (professionnel)</field>
             <field name="model_id" ref="model_souscription_souscription"/>
             <field name="use_default_to" eval="False"/>
-            <field name="subject">Bienvenue à Énergie De Nantes !</field>
+            <field name="subject">Bienvenue à {{ env.company.name }} !</field>
             <field name="partner_to">{{ object.partner_id.id }}</field>
             <field name="report_template_ids" eval="[(6, 0, [ref('action_souscription_conditions_particulieres')])]"/>
             <field name="body_html" type="html">
                 <div style="margin: 0px; padding: 0px;">
                     <p>Bonjour,</p>
                     <p>
-                        Bienvenue à Énergie De Nantes ! L'abonnement professionnel <t t-out="object.name"/>
+                        Bienvenue à <t t-out="env.company.name"/> ! L'abonnement professionnel <t t-out="object.name"/>
                         (PDL <t t-out="object.pdl"/>) est désormais validé et actif.
                     </p>
                     <p>
                         Vous trouverez ci-joint vos conditions particulières complètes, ainsi que quelques
                         documents utiles pour bien démarrer avec nous.
                     </p>
-                    <p>L'équipe Énergie De Nantes</p>
+                    <p>L'équipe <t t-out="env.company.name"/></p>
                 </div>
             </field>
         </record>
@@ -64,21 +64,21 @@
             <field name="name">Raccordement — pack de bienvenue (tarif solidaire)</field>
             <field name="model_id" ref="model_souscription_souscription"/>
             <field name="use_default_to" eval="False"/>
-            <field name="subject">Bienvenue à Énergie De Nantes !</field>
+            <field name="subject">Bienvenue à {{ env.company.name }} !</field>
             <field name="partner_to">{{ object.partner_id.id }}</field>
             <field name="report_template_ids" eval="[(6, 0, [ref('action_souscription_conditions_particulieres')])]"/>
             <field name="body_html" type="html">
                 <div style="margin: 0px; padding: 0px;">
                     <p>Bonjour,</p>
                     <p>
-                        Bienvenue à Énergie De Nantes ! Votre abonnement au tarif solidaire
+                        Bienvenue à <t t-out="env.company.name"/> ! Votre abonnement au tarif solidaire
                         <t t-out="object.name"/> (PDL <t t-out="object.pdl"/>) est désormais validé et actif.
                     </p>
                     <p>
                         Vous trouverez ci-joint vos conditions particulières complètes, ainsi que quelques
                         documents utiles pour bien démarrer avec nous.
                     </p>
-                    <p>L'équipe Énergie De Nantes</p>
+                    <p>L'équipe <t t-out="env.company.name"/></p>
                 </div>
             </field>
         </record>

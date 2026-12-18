@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Facture d'électricité — design moderne aux couleurs EDN (teal + accent jaune),
+    <!-- Facture d'électricité — design moderne aux couleurs de la marque (static/src/scss/report_brand.scss),
          adapté aux modèles du module (souscription.souscription, souscription.periode)
          au lieu des champs Studio x_* / sale.order de la prod.
 
@@ -28,6 +28,12 @@
              l'autre selon la source ; le reste du gabarit (lignes, totaux)
              reste générique, indifférent à la source. -->
         <t t-set="regularisation" t-value="o.regularisation_id"/>
+        <!-- Payé / reste à payer (#410, ADR 0026) : la source native d'Odoo, celle
+             que lit `account.report_invoice_document`. Un chèque énergie y est un
+             paiement comme un autre, jamais une ligne négative. -->
+        <t t-set="est_avoir" t-value="o.move_type == 'out_refund'"/>
+        <t t-set="paiements" t-value="[p for p in (o.sudo().invoice_payments_widget or {}).get('content', []) if not p['is_exchange']]"/>
+        <t t-set="solde" t-value="o.state == 'posted' and o.currency_id.is_zero(o.amount_residual)"/>
         <t t-set="address">
             <address class="mb-0" t-field="o.partner_id"
                      t-options='{"widget": "contact", "fields": ["address", "name"], "no_marker": True}'/>
@@ -76,6 +82,9 @@
                                     <t t-if="o.invoice_date">Émise le <span t-field="o.invoice_date"/></t>
                                     <t t-if="o.invoice_date_due"> · échéance <span t-field="o.invoice_date_due"/></t>
                                 </div>
+                                <div t-if="paiements" class="fe_sub">
+                                    <strong><t t-if="est_avoir">Reste à rembourser</t><t t-else="">Reste à payer</t> : <span t-field="o.amount_residual"/></strong>
+                                </div>
                             </div>
                         </td>
                     </tr>
@@ -103,7 +112,6 @@
                                 <div class="fe_kv">
                                     <div><span class="k">PDL </span><span class="v" t-field="souscription.pdl"/></div>
                                     <div t-if="souscription.ref_compteur"><span class="k">Réf. compteur </span><span class="v" t-field="souscription.ref_compteur"/></div>
-                                    <div class="fe_muted">Mix : hydro-électricité et éolien</div>
                                 </div>
                             </div>
                         </td>
@@ -179,17 +187,26 @@
                         </td>
                         <td style="width:42%;">
                             <table class="fe_totals o_ignore_layout_styling">
-                                <tr>
-                                    <td class="lbl">Sous-total HT</td>
-                                    <td class="num"><span t-field="o.amount_untaxed"/></td>
+                                <!-- HT, une ligne de TVA par groupe de taxes, total : le
+                                     gabarit natif des totaux, partagé avec la facture
+                                     standard, les devis et les commandes (#410). -->
+                                <t t-if="o.tax_totals" t-call="account.document_tax_totals"
+                                   tax_totals="o.tax_totals" currency="o.currency_id"/>
+                                <tr t-foreach="paiements" t-as="paiement">
+                                    <td class="lbl">
+                                        <t t-if="est_avoir">Imputé le </t>
+                                        <t t-elif="paiement['is_refund']">Avoir du </t>
+                                        <t t-else="">Payé le </t>
+                                        <span t-out="paiement['date']" t-options='{"widget": "date"}'/>
+                                        <t t-if="not est_avoir and not paiement['is_refund']"> · <t t-out="paiement['journal_name']"/></t>
+                                    </td>
+                                    <td class="num">
+                                        <span t-out="paiement['amount']" t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                                    </td>
                                 </tr>
-                                <tr t-if="o.amount_tax">
-                                    <td class="lbl">TVA</td>
-                                    <td class="num"><span t-field="o.amount_tax"/></td>
-                                </tr>
-                                <tr class="ttc">
-                                    <td>Total TTC</td>
-                                    <td class="num"><span t-field="o.amount_total"/></td>
+                                <tr t-if="paiements" class="reste">
+                                    <td><t t-if="est_avoir">Reste à rembourser</t><t t-else="">Reste à payer</t></td>
+                                    <td class="num"><span t-field="o.amount_residual"/></td>
                                 </tr>
                             </table>
                         </td>
@@ -245,7 +262,10 @@
                      Aucun QR-code ici : une Facture émise est immuable — un QR
                      que Moneko réémet y resterait figé faux — le QR ne vit que
                      dans le mail, recomposé à chaque envoi. -->
-                <div t-if="o.move_type == 'out_invoice'" class="no-page-break" style="margin-top:18px;">
+                <div t-if="o.move_type == 'out_invoice' and solde" class="no-page-break" style="margin-top:18px;">
+                    <div class="fe_callout"><strong>Paiement.</strong> Rien à régler : cette facture est soldée.</div>
+                </div>
+                <div t-elif="o.move_type == 'out_invoice'" class="no-page-break" style="margin-top:18px;">
                     <div t-if="o.mode_paiement == 'prelevement'" class="fe_callout">
                         <strong>Paiement.</strong> Prélèvement automatique déclenché le 10 du mois.
                         Cette facture ne vous est envoyée qu'à titre informatif, n'effectuez pas de
@@ -254,18 +274,20 @@
                     <div t-if="o.mode_paiement == 'monnaie_locale'" class="fe_callout">
                         <strong>Paiement.</strong> En tant que payeur·euse en Moneko, nous vous invitons
                         à réaliser le paiement d'ici le 10 de ce mois, sur votre compte Moneko :
-                        rubrique « Opérations », « effectuer un virement », tapez EDN dans la barre de
-                        recherche et entrez le montant de votre facture.
+                        rubrique « Opérations », « effectuer un virement »,
+                        tapez <t t-out="o.nom_moneko"/> dans la barre de recherche et entrez le montant
+                        de votre facture.
                     </div>
                 </div>
 
                 <!-- ===== Mentions légales ===== -->
                 <div t-if="o.move_type == 'out_invoice'" class="no-page-break" style="margin-top:18px;">
                     <div class="fe_section">S'informer</div>
+                    <!-- Propre au fournisseur (grille tarifaire, CGV, origine de
+                         l'électricité…) : un réglage, jamais du code (#410). -->
+                    <div t-if="not is_html_empty(o.mentions_facture)" class="fe_legal fe_mentions" t-field="o.mentions_facture"/>
+                    <!-- Communes à tout fournisseur d'électricité. -->
                     <ul class="fe_legal">
-                        <li>Grille tarifaire : <a href="https://energie-de-nantes.fr/souscrire/">energie-de-nantes.fr/souscrire</a>. Nos tarifs ne sont pas réglementés, mais décidés collectivement.</li>
-                        <li>CGV : souscription d'un an renouvelable par tacite reconduction (art. 2.3) ; résiliation de plein droit quand vous voulez (art. 3.2).</li>
-                        <li>Sans compteur Linky, transmettez vos index la veille du 1er du mois pour qu'ils soient pris en compte.</li>
                         <li>Pas d'escompte pour paiement anticipé.</li>
                         <li>Passée la date d'échéance, la fourniture pourra être réduite suivant les CGV et les délais légaux.</li>
                         <li>Vos droits et démarches : <a href="http://www.energie-info.fr">energie-info.fr</a>. En cas de litige non résolu sous deux mois : <a href="http://www.energie-mediateur.fr">energie-mediateur.fr</a> — Médiateur national de l'énergie, Libre réponse n° 59252, 75443 Paris cedex 09, n° vert 0800 112 212.</li>

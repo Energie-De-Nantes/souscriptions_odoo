@@ -164,7 +164,7 @@ class TestInvoiceTemplate(TransactionCase):
         html_content = html_bytes.decode()
 
         # Vérifications du contenu HTML (cartes Contrat / Point de livraison
-        # du template EDN — reports/facture_energie_template.xml)
+        # du gabarit — reports/facture_energie_template.xml)
         self.assertIn('Contrat', html_content)
         self.assertIn('Point de livraison', html_content)
         self.assertIn('Marie Dupont Test', html_content)

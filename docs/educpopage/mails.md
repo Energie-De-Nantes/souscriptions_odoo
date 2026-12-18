@@ -55,7 +55,7 @@ les autres : recliquer « Facturer » ne renvoie **que** celles-là — jamais d
 
 ### Les textes permanents et le QR-code
 
-Menu « Souscriptions → Configuration des mails » : l'écran unique où vivent les textes qui
+Menu « Souscriptions → Textes des mails et documents » : l'écran unique où vivent les textes qui
 n'ont pas de rythme mensuel, modifiables avec les droits du module — sans droits
 d'administration de la base :
 
@@ -65,7 +65,16 @@ d'administration de la base :
 - **Accusé de clôture (résiliation)** — affiché sur la facture de solde de quelqu'un·e qui
   part ;
 - **QR-code Moneko** — l'image que vous téléversez pour les payeur·euses en monnaie locale,
-  remplaçable le jour où Moneko la réémet.
+  remplaçable le jour où Moneko la réémet ;
+- **Nom à chercher dans Moneko** — cité sur la facture et dans son mail ; vide, c'est le nom
+  de la société ;
+- **Mentions de la facture** — grille tarifaire, conditions générales, origine de
+  l'électricité : ce qui vous est propre, imprimé sous « S'informer » ;
+- **Déclaration propre au fournisseur** — une ligne ajoutée aux conditions particulières
+  (l'adhésion à la structure, par exemple).
+
+Le nom du fournisseur, lui, n'est écrit nulle part : c'est celui de la société dans Odoo,
+repris sur la facture, les conditions particulières, l'attestation et les mails.
 
 Un texte vide, c'est un bloc qui n'apparaît pas — jamais de résidu, jamais de texte par
 défaut.

@@ -36,7 +36,7 @@ Par défaut, tout part sur la prochaine facture du contrat. Une ligne douteuse s
 
 ### Le PDF de la facture
 
-La facture d'énergie a son gabarit dédié, aux couleurs du fournisseur. On y lit : le PDL (le point de livraison, l'identifiant du compteur chez Enedis), le mix énergétique, la période facturée, la section **Abonnement** (la part fixe, en jours), la section **Énergie** (en kWh, par cadran), les notes « dont TURPE fixe / variable », la note d'option mensualisée le cas échéant, et le **justificatif de calcul** : le tableau des relevés d'index utilisés, chaque relevé étiqueté *Réel* ou *Estimé*.
+La facture d'énergie a son gabarit dédié, aux couleurs du fournisseur. On y lit : le PDL (le point de livraison, l'identifiant du compteur chez Enedis), la période facturée, la section **Abonnement** (la part fixe, en jours), la section **Énergie** (en kWh, par cadran), les notes « dont TURPE fixe / variable », la note d'option mensualisée le cas échéant, et le **justificatif de calcul** : le tableau des relevés d'index utilisés, chaque relevé étiqueté *Réel* ou *Estimé*. Les totaux détaillent la TVA taux par taux, puis ce qui est déjà payé (un chèque énergie, par exemple) et le **reste à payer** ; une facture soldée l'écrit et ne réclame plus rien. Les mentions propres au fournisseur (grille tarifaire, conditions générales, origine de l'électricité) se règlent dans « Textes des mails et documents ».
 
 C'est **le même document partout** : impression depuis la facture, pièce jointe du mail, téléchargement sur le [portail](portail.md).
 
@@ -83,7 +83,7 @@ Modèles et gabarits :
 - [`models/core/souscription_releve.py`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/models/core/souscription_releve.py) — le Relevé, enfant figé de la Période, projeté sur la facture.
 - [`models/core/souscription_refacturation.py`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/models/core/souscription_refacturation.py) — `souscription.refacturation` : état dérivé, `en_attente`, prestation taxée / indemnité hors TVA / geste commercial.
 - [`models/core/account_move.py`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/models/core/account_move.py) (`origine_legacy`, émission, demande d'envoi, refus de remise en brouillon).
-- [`reports/facture_energie_template.xml`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/reports/facture_energie_template.xml) — le gabarit PDF dédié (PDL, mix, TURPE/mensualisation, justificatif des relevés).
+- [`reports/facture_energie_template.xml`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/reports/facture_energie_template.xml) — le gabarit PDF dédié (PDL, TURPE/mensualisation, TVA par taux, payé et reste à payer, justificatif des relevés).
 - [`views/core/souscriptions_periode_views.xml`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/views/core/souscriptions_periode_views.xml) — l'écran « Périodes de facturation », ses filtres et regroupements par verdict.
 
 ADRs de référence :

@@ -26,6 +26,7 @@ from . import (
     test_estimation_provisions,
     test_facturation,
     test_facture_document,
+    test_facture_pdf_reglages,
     test_gel_emission,
     test_grille_prix,
     test_integration,

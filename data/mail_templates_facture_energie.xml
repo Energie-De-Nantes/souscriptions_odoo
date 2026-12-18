@@ -134,7 +134,15 @@
 
                     <!-- Paiement — bloc UNIQUE, orthogonal à la situation (#316) :
                          keyé (move_type × mode_paiement), jamais par la situation. -->
-                    <t t-if="object.move_type == 'out_invoice'">
+                    <!-- Déjà payé en partie ou en tout (chèque énergie, ADR 0026) : on
+                         le dit, et on ne réclame rien quand il ne reste rien (#410). -->
+                    <t t-if="object.move_type == 'out_invoice' and object.amount_residual != object.amount_total">
+                        <p>
+                            Déjà réglé : <t t-out="format_amount(object.amount_total - object.amount_residual, object.currency_id) or ''"/>.
+                            Reste à payer : <strong t-out="format_amount(object.amount_residual, object.currency_id) or ''"/>.
+                        </p>
+                    </t>
+                    <t t-if="object.move_type == 'out_invoice' and object.amount_residual">
                         <t t-if="object.mode_paiement == 'prelevement'">
                             <p>Le prélèvement automatique sera déclenché le 10 du mois en cours.</p>
                         </t>

@@ -28,6 +28,12 @@
              l'autre selon la source ; le reste du gabarit (lignes, totaux)
              reste générique, indifférent à la source. -->
         <t t-set="regularisation" t-value="o.regularisation_id"/>
+        <!-- Payé / reste à payer (#410, ADR 0026) : la source native d'Odoo, celle
+             que lit `account.report_invoice_document`. Un chèque énergie y est un
+             paiement comme un autre, jamais une ligne négative. -->
+        <t t-set="est_avoir" t-value="o.move_type == 'out_refund'"/>
+        <t t-set="paiements" t-value="[p for p in (o.sudo().invoice_payments_widget or {}).get('content', []) if not p['is_exchange']]"/>
+        <t t-set="solde" t-value="o.state == 'posted' and o.currency_id.is_zero(o.amount_residual)"/>
         <t t-set="address">
             <address class="mb-0" t-field="o.partner_id"
                      t-options='{"widget": "contact", "fields": ["address", "name"], "no_marker": True}'/>
@@ -75,6 +81,9 @@
                                 <div class="fe_sub">
                                     <t t-if="o.invoice_date">Émise le <span t-field="o.invoice_date"/></t>
                                     <t t-if="o.invoice_date_due"> · échéance <span t-field="o.invoice_date_due"/></t>
+                                </div>
+                                <div t-if="paiements" class="fe_sub">
+                                    <strong><t t-if="est_avoir">Reste à rembourser</t><t t-else="">Reste à payer</t> : <span t-field="o.amount_residual"/></strong>
                                 </div>
                             </div>
                         </td>
@@ -179,17 +188,26 @@
                         </td>
                         <td style="width:42%;">
                             <table class="fe_totals o_ignore_layout_styling">
-                                <tr>
-                                    <td class="lbl">Sous-total HT</td>
-                                    <td class="num"><span t-field="o.amount_untaxed"/></td>
+                                <!-- HT, une ligne de TVA par groupe de taxes, total : le
+                                     gabarit natif des totaux, partagé avec la facture
+                                     standard, les devis et les commandes (#410). -->
+                                <t t-if="o.tax_totals" t-call="account.document_tax_totals"
+                                   tax_totals="o.tax_totals" currency="o.currency_id"/>
+                                <tr t-foreach="paiements" t-as="paiement">
+                                    <td class="lbl">
+                                        <t t-if="est_avoir">Imputé le </t>
+                                        <t t-elif="paiement['is_refund']">Avoir du </t>
+                                        <t t-else="">Payé le </t>
+                                        <span t-out="paiement['date']" t-options='{"widget": "date"}'/>
+                                        <t t-if="not est_avoir and not paiement['is_refund']"> · <t t-out="paiement['journal_name']"/></t>
+                                    </td>
+                                    <td class="num">
+                                        <span t-out="paiement['amount']" t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                                    </td>
                                 </tr>
-                                <tr t-if="o.amount_tax">
-                                    <td class="lbl">TVA</td>
-                                    <td class="num"><span t-field="o.amount_tax"/></td>
-                                </tr>
-                                <tr class="ttc">
-                                    <td>Total TTC</td>
-                                    <td class="num"><span t-field="o.amount_total"/></td>
+                                <tr t-if="paiements" class="reste">
+                                    <td><t t-if="est_avoir">Reste à rembourser</t><t t-else="">Reste à payer</t></td>
+                                    <td class="num"><span t-field="o.amount_residual"/></td>
                                 </tr>
                             </table>
                         </td>
@@ -245,7 +263,10 @@
                      Aucun QR-code ici : une Facture émise est immuable — un QR
                      que Moneko réémet y resterait figé faux — le QR ne vit que
                      dans le mail, recomposé à chaque envoi. -->
-                <div t-if="o.move_type == 'out_invoice'" class="no-page-break" style="margin-top:18px;">
+                <div t-if="o.move_type == 'out_invoice' and solde" class="no-page-break" style="margin-top:18px;">
+                    <div class="fe_callout"><strong>Paiement.</strong> Rien à régler : cette facture est soldée.</div>
+                </div>
+                <div t-elif="o.move_type == 'out_invoice'" class="no-page-break" style="margin-top:18px;">
                     <div t-if="o.mode_paiement == 'prelevement'" class="fe_callout">
                         <strong>Paiement.</strong> Prélèvement automatique déclenché le 10 du mois.
                         Cette facture ne vous est envoyée qu'à titre informatif, n'effectuez pas de

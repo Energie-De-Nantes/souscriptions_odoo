@@ -323,8 +323,8 @@ class TestPullMetaPeriodesService(SouscriptionsTestCase):
     def test_erreur_par_souscription_va_au_chatter_de_la_souscription_fautive(self):
         """#341, ADR 0036 décision 8a : l'erreur skip-and-report est postée au
         chatter de la souscription fautive, au point d'échec dans le service
-        — pour que le chemin manuel ET le futur automate d'amorçage (#343)
-        en héritent gratuitement."""
+        — pour que le passage du matin (#408) et « Rafraîchir
+        maintenant » en héritent gratuitement."""
         self.souscription_base.ref_situation_contractuelle = 'RSC-00000000000001'
         meta_invalide = _periode_meta(
             ref_situation_contractuelle='RSC-00000000000001',

@@ -545,9 +545,9 @@ de mail, lui, vit en git et ne porte que le **squelette transactionnel** — bon
 de facture, instruction de paiement, signature — qu'un édit éditorial ne doit **jamais** pouvoir
 casser. La *Facture* **tire** la lettre via son propre mois (`periode_id.mois` → campagne du mois,
 `UNIQUE(mois)` rend la résolution non ambiguë) ; la campagne ne la pousse pas — le corps est rendu
-une fois **par facture**, avec le montant et le client que seule la facture connaît. Une **porte**
-manuelle ferme la fenêtre éditoriale avant l'envoi : valider avec une lettre **vide** est
-légitime (« rien à dire ce mois-ci ») — la porte valide une **décision**, pas une écriture.
+une fois **par facture**, avec le montant et le client que seule la facture connaît. Le
+récapitulatif de « Facturer le mois » dit si elle est écrite et prévient quand elle est vide,
+sans bloquer : « rien à dire ce mois-ci » est légitime (#409 retire l'ancienne porte).
 _Éviter_ : « mot du mois » / « encart » / « blurb » (ce n'est pas un bloc inséré dans un texte
 permanent — c'est **tout** l'éditorial, evergreen compris, sinon changer un horaire de permanence
 redemande un dev) ; « newsletter » au sens `mass_mailing` (elle ne part jamais seule, elle

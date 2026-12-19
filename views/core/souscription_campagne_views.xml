@@ -59,7 +59,7 @@
                         <field name="passage_erreur"/>
                     </div>
                     <div class="alert alert-secondary" role="status">
-                        <strong>Et maintenant ? </strong><field name="prochaine_etape" class="d-inline"/>
+                        <strong>Et maintenant ? </strong><field name="et_maintenant" class="d-inline"/>
                     </div>
                     <group>
                         <group>
@@ -73,6 +73,8 @@
                                 <field name="releves_commandes_le" invisible="1"/>
                                 <button name="action_releves_commandes" type="object" string="Relevés commandés"
                                         class="btn-link" invisible="releves_commandes_le"/>
+                                <button name="action_releves_annuler" type="object" string="Annuler"
+                                        class="btn-link" invisible="not releves_commandes_le"/>
                             </div>
                         </group>
                     </group>
@@ -123,6 +125,7 @@
                     <field name="nb_pretes"/>
                     <field name="montant_prevu"/>
                     <field name="montant_precedent"/>
+                    <field name="ecart_precedent"/>
                     <field name="nb_a_la_main"/>
                     <field name="lettre_ecrite"/>
                 </group>

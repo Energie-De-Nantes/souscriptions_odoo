@@ -1,168 +1,152 @@
-# Piloter la campagne du mois
+# Facturer le mois
 
 ## En deux mots
 
-Chaque mois écoulé a son tableau de bord : la Campagne de facturation. C'est la
-check-list partagée du·de la facturiste — elle rapatrie les données toute seule
-dès sa création, puis déroule quatre temps : Tirer, Vérifier, Facturer, Solder.
-La machine tire et calcule ; l'humain vérifie, décide et engage. Rien de
-définitif ne part sans qu'une personne ait ouvert une porte, et tout ce que les
-automates font se lit dans le journal de la campagne.
+Chaque mois écoulé a son écran : le mois de facturation. Il se lit comme un
+parcours : **données reçues → prêtes ou à la main → émises → envoyées →
+réglées**. Les données arrivent seules chaque matin ; le cas courant se facture
+d'un bouton ; tout ce qui sort du cas courant attend dans la pile « À la main »,
+avec sa raison et la marche à suivre. La machine tire et calcule ; l'humain
+traite les exceptions et décide d'émettre.
 
 ## Le geste au quotidien
 
-### Ouvrir la campagne du mois
+### Ouvrir le mois
 
-Menu **Souscriptions → Cycle de facturation** : l'historique des campagnes, une
-ligne par mois avec les étapes faites, le nombre de factures émises et le total
-TTC. Le bouton **Nouveau** crée la campagne du mois — uniquement pour un mois
-entièrement révolu (la campagne de mars s'ouvre en avril, jamais avant).
+Menu **Souscriptions → Facturer le mois** : un mois par ligne, avec le nombre de
+factures émises et le total TTC. On n'a rien à créer : chaque matin, le
+**passage du matin** ouvre le mois qui vient de s'écouler s'il n'existe pas
+encore, puis rapatrie ses données d'Enedis via notre moteur de calcul
+electricore — les sorties de contrat, les consommations du mois, les prestations
+à refacturer. Un mois ne s'ouvre qu'une fois terminé.
 
-Dès la création, la campagne **naît tirée** : sans autre clic, l'automate lance
-les trois rapatriements de la phase Tirer dans les secondes qui suivent, puis
-vous notifie du résultat. Un filet quotidien reprend ce qui aurait échoué.
+### Lire l'écran
 
-![Le cycle de la campagne](diagrammes/cycle-campagne.png)
+En haut, une barre de compteurs : **Données reçues**, **Prêtes**, **À la
+main**, **Émises**, **Envoyées**, **Réglées**, et le **Total émis TTC**. Un clic
+sur un compteur filtre la liste des périodes juste en dessous, sans quitter
+l'écran ; un clic sur une ligne ouvre la période, et le fil d'Ariane ramène au
+mois.
 
-### La matrice des étapes
+Sous le titre, la ligne **« Et maintenant ? »** dit quoi faire : attendre les
+données, traiter la pile, écrire la lettre du mois, facturer.
 
-L'onglet **Étapes** de la fiche Campagne est la check-list ordonnée du mois,
-groupée en quatre phases. Chaque ligne annonce la couleur : prête, faite, ou
-« Bloquée par : … » avec le nom des étapes qui lui manquent — pas besoin de
-connaître l'enchaînement par cœur. Deux boutons par ligne :
+Deux encadrés n'apparaissent que s'il le faut :
 
-- **Lancer** : agir (déclencher un rapatriement, facturer) ;
-- **Voir** : ouvrir la liste concernée pour contrôler (les périodes du mois, les
-  factures du mois, les refacturations…).
+- **Données pas encore arrivées** : trop de compteurs communicants n'ont pas
+  encore de consommation pour le mois. Les périodes concernées attendent, et la
+  facturation est refusée jusqu'au passage suivant.
+- **Dernier passage en échec** : electricore n'a pas répondu. Rien n'a bougé ;
+  « Données à jour le » donne l'heure du dernier passage réussi.
 
-### Les quatre phases
+**Rafraîchir maintenant** relance le passage pour le mois affiché, sans attendre
+le lendemain.
 
-**Tirer** — trois rapatriements de données du gestionnaire de réseau (Enedis),
-via notre moteur de calcul electricore : **Pull sorties C15** (les sorties de
-contrat), **Pull méta-périodes** (les consommations du mois, qui créent les
-périodes de facturation), **Sync F15** (les prestations à refacturer). Lancés
-seuls à la création, relançables à volonté : un nouveau passage rattrape ce qui
-manquait.
+### Traiter la pile « À la main »
 
-**Vérifier** — deux portes humaines : **Vérif périodes** et **Vérif
-refacturations**. Le·la facturiste ouvre « Voir », scanne la masse, contrôle
-les lignes douteuses (le contenu de cette relecture est détaillé dans
-[facture](facture.md)), puis coche la porte. La coche est signée : qui a validé, quand.
+Une période y arrive quand le calcul automatique ne suffit pas : aucune donnée
+d'Enedis, consommation incalculable sur un contrat non lissé, PDL différent,
+lissé sans provision, contrat facturé à la main, réglages changés… Chacune dit
+quoi faire. On corrige la cause, ou on signe « Vérifié à la main » avec un mot
+d'explication (voir [facture](facture.md)). Les autres périodes n'attendent pas.
 
-**Facturer** — le cœur du geste :
+### Facturer le mois
 
-1. **Mot du mois** : la porte éditoriale — on décide du texte qui accompagne
-   les factures du mois (même vide, c'est une décision).
-2. **Facturer** : un seul clic crée, émet et envoie. Il s'ouvre quand les deux
-   vérifications et le mot du mois sont validés.
+Le bouton **Facturer le mois** montre d'abord un récapitulatif : combien de
+factures vont partir (retards compris), pour quel montant hors taxes, l'écart
+avec le mois précédent, ce qui reste à la main, et si la lettre du mois est
+écrite. On confirme, l'écran rend la main, et une tâche de fond crée, émet et
+envoie chaque facture, contrat par contrat. Elle survit à un redémarrage du
+serveur et ne facture jamais deux fois. Les contrats sortis se soldent à la fin
+du même passage (voir [regulariser](regulariser.md), section « La sortie
+d'un·e usager·ère »). À la fin, une notification prévient la personne qui a
+cliqué, et le récapitulatif est posté au journal du mois.
 
-Il n'y a **pas de facture brouillon** : tout se corrige avant, sur la Période
-(voir [facture](facture.md)). Une facture émise est définitive.
+Il n'y a **pas de facture brouillon** : tout se corrige avant, sur la période.
+Une facture émise est définitive.
 
-**Solder** — **Régulariser les clôtures** (voir [regulariser](regulariser.md), section « La
-sortie d'un·e usager·ère ») et **Préparer les prélèvements** (voir
-[encaisser](encaisser.md)).
+Si un contrat échoue, rien n'est émis pour lui : sa période rejoint la pile avec
+le message. Recliquer « Facturer le mois » reprend seulement ce qui manque, et
+renvoie les factures émises qui ne sont pas parties (pas d'adresse, refus du
+serveur mail).
 
-### Les tâches de fond : le clic demande, l'automate fait
+### Relevés à commander
 
-Sur « Facturer », le clic ne dit jamais « fait ». Il pose une demande, l'écran
-rend la main, et un automate traite les contrats un par un — il survit même à un
-redémarrage du serveur, sans jamais facturer deux fois. Ce qui fait foi, c'est le
-**compteur reste-à-faire** de l'étape. À la fin, une notification prévient la
-personne qui a cliqué, et le récapitulatif est posté au journal.
+Le mois dit quand commander les relevés M023 sur SGE : trop tôt avant le jour
+de commande (le 3 du mois suivant, réglable), puis à commander. Une fois la
+demande déposée, cliquer **Relevés commandés** ; **Annuler** si on s'est
+trompé·e.
 
-Si un contrat échoue, rien n'est émis pour lui : sa période rejoint la pile
-**« À la main »** avec le message, et les autres continuent. Corriger la cause,
-recliquer : seul ce qui manque est repris.
+### Prélèvements
 
-Les mails partent ensuite, tout seuls. Une facture émise mais pas partie (pas
-d'adresse, refus du serveur mail) se voit dans le compteur **« À envoyer »** ;
-corriger l'adresse et recliquer « Facturer » la renvoie, elle seule.
+Les prélèvements ne dépendent pas d'un mois : le menu **Prélèvements à
+préparer** liste toutes les factures en prélèvement encore dues, rattrapages
+compris (voir [encaisser](encaisser.md)).
 
-### Le bandeau de compteurs
+### Lettre, notes et journal
 
-En haut de la fiche Campagne, des compteurs cliquables suivent l'entonnoir du
-mois : **Périmètre** (les contrats concernés), **À tirer**, **À facturer**,
-**À la main**, **Émises**, **À envoyer**, et le **Total émis TTC**. Chaque
-compteur ouvre la liste correspondante — c'est le thermomètre du mois.
-
-### Notes et journal
-
+- L'onglet **Lettre du mois** porte le texte qui accompagne les factures du mois,
+  reporté du mois précédent (voir [mails](mails.md)).
 - L'onglet **Notes** est le pense-bête du mois. Une note cochée « À reporter »
-  et pas encore traitée se recopie automatiquement dans la campagne du mois
-  suivant — rien ne se perd entre deux mois.
-- Le **journal de la campagne** (le fil de discussion de la fiche) est l'endroit
-  où lire ce que les automates ont fait : chaque passe y poste son
-  récapitulatif signé, avec des liens vers les fiches concernées.
+  et pas encore traitée se recopie dans le mois suivant.
+- Le **journal du mois** (le fil de discussion de la fiche) reçoit le
+  récapitulatif signé de chaque facturation, avec des liens vers les fiches en
+  erreur.
 
 !!! question "🤖 À valider avec vous"
-    - À la création, la campagne tire seule les données ; mais facturer
-      reste un clic humain, gardé par vos portes de vérification. La frontière « la machine tire, l'humain engage » est-elle
-      la bonne pour vous ?
-    - « Facturer » lance un travail de fond : le clic ne dit pas « fait »,
-      c'est le compteur reste-à-faire qui fait foi, et l'erreur d'un contrat
-      se lit dans la pile « À la main ». Cette façon de suivre l'avancement vous parle ?
+    - Les prestations Enedis du mois partent sur facture sans relecture. Un seuil
+      (quelques euros) au-dessus duquel une prestation s'arrête dans la pile
+      vous conviendrait-il ?
+    - La barre de compteurs reste visible tant qu'on est sur l'écran du mois,
+      mais pas quand on ouvre une période ou la liste des factures. Ça suffit à
+      l'usage, ou la voulez-vous partout ?
 
 ## Les règles du jeu
 
-- **Une campagne par mois révolu.** On ne facture jamais un mois en cours ; la
-  campagne d'un mois ne peut être créée qu'une fois ce mois terminé.
-- **Portes dures, portes douces.** Certaines étapes sont verrouillées tant que
-  leurs prérequis ne sont pas faits (facturer, préparer les prélèvements) : impossible de les forcer, c'est l'objet même des portes de
-  vérification. D'autres indiquent seulement l'ordre conseillé (les
-  rapatriements, régulariser les clôtures) : un passage dans le désordre se
-  rattrape au passage suivant, jamais bloqué pour l'humain.
-- **Tout est signé.** Cocher une porte estampille qui et quand. Le travail de
-  fond s'exécute sous l'identité de la personne qui a cliqué — jamais sous un
-  utilisateur technique : les écritures comptables restent signées par un
-  humain.
-- **Les vérifications se valident à la maille du mois.** Une porte couvre toute
-  la campagne — on ne pointe pas période par période.
-- **On corrige avant, sur la Période.** Elle reste modifiable jusqu'au clic
-  « Facturer » ; après, la facture est définitive et toute correction passe par
-  un avoir ou une régularisation (voir [facture](facture.md) et
+- **Un mois révolu à la fois.** On ne facture jamais un mois en cours.
+- **Le cas courant part seul, le reste attend avec sa raison.** On ne vérifie
+  pas le mois en bloc : seules les périodes de la pile demandent un regard.
+- **Tout est signé.** La signature d'une période dit qui, quand et pourquoi ; la
+  facturation s'exécute sous l'identité de la personne qui a cliqué, jamais sous
+  un utilisateur technique.
+- **On corrige avant, sur la période.** Après l'émission, toute correction passe
+  par un avoir ou une régularisation (voir [facture](facture.md) et
   [regulariser](regulariser.md)).
 - **Une adresse mail invalide n'empêche jamais d'émettre.** La facture est émise,
-  et reste « à envoyer ».
-- **Un échec n'emporte jamais les autres.** Chaque contrat est traité séparément ;
-  un reclic ne refait jamais ce qui est déjà fait.
+  et reste « Émise » tant qu'elle n'est pas partie.
+- **Un échec n'emporte jamais les autres**, et un reclic ne refait jamais ce qui
+  est déjà fait.
 - **Les retards se rattrapent.** Un mois resté en attente est facturé avec le
-  suivant, dans l'ordre. Un mois d'avance attend sa propre campagne.
+  suivant, dans l'ordre.
 
 !!! question "🤖 À valider avec vous"
-    - Les vérifications (périodes, refacturations) se valident pour tout le
-      mois d'un coup — une porte par campagne, jamais période par période.
-      Suffisant, ou aurez-vous besoin un jour de pointer individuellement ?
-      (Décision réversible : le grain fin s'ajoutera si un besoin concret
-      émerge.)
-    - Point en chantier, honnêtement : l'inaltérabilité des factures (le
-      hachage anti-fraude) est un réglage à activer à la main sur le journal
-      de ventes en production. Le module refuse de retoucher une facture
-      émise, mais seul ce réglage le prouve. Le geste est documenté — qui le fait, et quand ?
+    - Point en chantier : l'inaltérabilité des factures (le hachage anti-fraude)
+      est un réglage à activer à la main sur le journal de ventes en production.
+      Le module refuse de retoucher une facture émise, mais seul ce réglage le
+      prouve. Qui le fait, et quand ?
 
 ## Sous le capot
 
-- **Modèles** : `souscription.campagne.facturation`, `souscription.campagne.etape`
-  et `souscription.campagne.note` dans
+- **Modèles** : `souscription.campagne.facturation` (le mois),
+  `souscription.facturer.mois` (le récapitulatif) et `souscription.campagne.note`
+  dans
   [models/core/souscription_campagne.py](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/models/core/souscription_campagne.py).
-  Le catalogue `ETAPES_CAMPAGNE` y est la source unique du DAG (libellés,
-  prérequis, phases, gates dures/douces, stratégies de reste-à-faire) ; seul
-  l'état des portes est persisté en base.
+  L'état de chaque période est dérivé des périodes et des factures ; le mois ne
+  garde que sa lettre, ses notes, le filtre affiché et l'état des deux tâches de
+  fond.
 - **Vues** :
-  [views/core/souscription_campagne_views.xml](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/views/core/souscription_campagne_views.xml)
-  (bandeau de stat-buttons natifs, quatre listes d'étapes par phase, onglets
-  Notes et Lettre du mois).
+  [views/core/souscription_campagne_views.xml](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/views/core/souscription_campagne_views.xml).
 - **Crons** :
-  [data/ir_cron_amorcage_campagne.xml](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/data/ir_cron_amorcage_campagne.xml)
-  (la campagne naît tirée, filet quotidien),
-  [data/ir_cron_travail_campagne.xml](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/data/ir_cron_travail_campagne.xml)
+  [data/ir_cron_passage_matin.xml](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/data/ir_cron_passage_matin.xml)
+  (le passage du matin),
+  [data/ir_cron_facturer_mois.xml](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/data/ir_cron_facturer_mois.xml)
   (facturation et clôtures par paquets, reprise après redémarrage).
 - **ADRs** :
-  [0025 — matrice à prérequis et porte de vérification à la maille campagne](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/docs/adr/0025-campagne-facturation-dag-rollup-porte-verif-maille-campagne.md),
-  [0035 — étapes lourdes en tâche de fond : l'étape persiste une intention, le cron vidange](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/docs/adr/0035-campagne-etapes-lourdes-tache-de-fond-intention-vidange.md),
-  [0036 — la campagne naît tirée, catalogue-interface du DAG](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/docs/adr/0036-campagne-nait-tiree-amorcage-creation-catalogue-interface-dag.md),
-  [0032 — le brouillon gouverne, l'émission est l'unique événement de gel](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/docs/adr/0032-brouillon-gouverne-gel-a-lemission.md),
+  [0025 — le mois de facturation (amendée : un parcours, plus de DAG)](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/docs/adr/0025-campagne-facturation-dag-rollup-porte-verif-maille-campagne.md),
+  [0035 — la tâche de fond : le clic pose une intention, le cron vidange](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/docs/adr/0035-campagne-etapes-lourdes-tache-de-fond-intention-vidange.md),
+  [0036 — le mois naît tiré (amendée : par le passage du matin)](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/docs/adr/0036-campagne-nait-tiree-amorcage-creation-catalogue-interface-dag.md),
   [0011 — contrat de pull facturation, clé (RSC, mois)](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/docs/adr/0011-contrat-pull-facturation-electricore-cle-rsc-mois.md),
-  [0034 — la lettre du mois, éditorial sur la campagne](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/docs/adr/0034-lettre-du-mois-editorial-sur-campagne-squelette-en-git.md).
-- Le contenu des factures (périodes, relevés, lignes, PDF) : [facture](facture.md). La
-  phase Solder : [regulariser](regulariser.md) et [encaisser](encaisser.md). L'envoi : [mails](mails.md).
+  [0034 — la lettre du mois](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/docs/adr/0034-lettre-du-mois-editorial-sur-campagne-squelette-en-git.md).
+- Le contenu des factures : [facture](facture.md). Les clôtures :
+  [regulariser](regulariser.md). Les règlements : [encaisser](encaisser.md).
+  L'envoi : [mails](mails.md).

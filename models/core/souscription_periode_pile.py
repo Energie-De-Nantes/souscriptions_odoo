@@ -86,6 +86,13 @@ class SouscriptionPeriodePile(models.Model):
     qualite = fields.Selection(selection_add=[('absente', 'Aucune donnée')])
     pdl_enedis = fields.Char(string='PDL chez Enedis', readonly=True)
     signalements = fields.Json(string='Signalements electricore', readonly=True, copy=False)
+    formule_enedis = fields.Selection(
+        [('base', 'Base'), ('hphc', 'Heures Pleines / Heures Creuses')],
+        string='Formule du mois (Enedis)',
+        readonly=True,
+        help='Formule fournisseur du premier jour de la période, donnée par Enedis : elle prime sur le contrat.',
+    )
+    changement_formule = fields.Char(string='Changement de formule dans le mois', readonly=True)
 
     lignes_a_la_main = fields.Boolean(
         string='Écrire les lignes à la main',
@@ -174,9 +181,9 @@ class SouscriptionPeriodePile(models.Model):
         if self.lignes_a_la_main or not self.souscription_id:
             return []
         reglages = self.souscription_id._reglages_periode()
-        # Ce qu'Enedis donne au contrat n'est pas un réglage daté : la Période garde le sien.
+        # Ce qu'Enedis donne n'est pas un réglage daté : la Période garde le sien.
         enedis = {
-            'type_tarif_periode': self.souscription_id.enedis_formule,
+            'type_tarif_periode': self.souscription_id.enedis_formule or self.formule_enedis,
             'puissance_souscrite_periode': self.souscription_id.enedis_puissance,
         }
         return [
@@ -201,6 +208,8 @@ class SouscriptionPeriodePile(models.Model):
             if periode._est_facturee_emise():
                 continue
             suivis = [champ for champ in changes if periode[champ] == avant[champ]]
+            if periode.formule_enedis and 'type_tarif_periode' in suivis:
+                suivis.remove('type_tarif_periode')  # la formule du mois vient d'Enedis
             if periode.ligne_ids and 'lignes_a_la_main' in suivis:
                 suivis.remove('lignes_a_la_main')
             en_retard = periode._est_en_retard()
@@ -363,6 +372,7 @@ class SouscriptionPeriodePile(models.Model):
     # matin les recalcule chaque jour, et la validation d'un chèque tout de suite.
     @api.depends(
         'signalements',
+        'formule_enedis',
         'echec_facturation',
         'qualite',
         'pdl_enedis',
@@ -430,6 +440,7 @@ class SouscriptionPeriodePile(models.Model):
 
     @api.depends(
         'signalements',
+        'changement_formule',
         'qualite',
         'has_changement',
         'puissance_moyenne_kva',
@@ -451,6 +462,10 @@ class SouscriptionPeriodePile(models.Model):
                 alertes.append(f'puissance {periode.puissance_moyenne_kva:g} kVA chez Enedis')
             if periode.reglages_repris:
                 alertes.append(f'contrat changé après la création du mois : {periode.reglages_repris}')
+            if periode.changement_formule:
+                alertes.append(
+                    f'formule changée dans le mois : {periode.changement_formule}, le mois reste à la formule du 1er'
+                )
             inconnus = {s.get('code') for s in periode.signalements or []} - set(SIGNALEMENTS_RAISONS)
             alertes += [f'signalement electricore : {code}' for code in sorted(inconnus)]
             periode.alertes = ', '.join(alertes)

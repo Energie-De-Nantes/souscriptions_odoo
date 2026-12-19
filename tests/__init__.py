@@ -19,6 +19,7 @@ from . import (
     test_facturation,
     test_facture_document,
     test_facture_pdf_reglages,
+    test_formule_du_mois,
     test_gel_emission,
     test_grille_prix,
     test_integration,

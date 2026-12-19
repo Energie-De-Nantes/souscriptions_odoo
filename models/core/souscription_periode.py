@@ -275,6 +275,8 @@ class SouscriptionPeriode(models.Model):
         for vals in vals_list:
             sous = self.env['souscription.souscription'].browse(vals['souscription_id'])
             for champ, valeur in sous._reglages_periode().items():
+                if champ == 'type_tarif_periode' and vals.get('formule_enedis'):
+                    continue  # la formule du mois vient d'Enedis, pas du contrat
                 if champ in REGLAGES_SAISISSABLES:
                     vals.setdefault(champ, valeur)  # une saisie explicite prime
                 else:
@@ -721,7 +723,25 @@ class SouscriptionPeriode(models.Model):
             'pdl_enedis': meta.pdl,
             'source_hash': meta.source_hash,
             **self._vals_signalements(meta),
+            **self._vals_formule(meta),
         }
+
+    @api.model
+    def _vals_formule(self, meta):
+        """Formule fournisseur du mois (#416, electricore #783) : celle du premier jour
+        de la Période. Un changement dans le mois ne joue qu'au mois suivant : il
+        reste en alerte. Vide si Enedis ne la donne pas : la Période suit alors son contrat."""
+        formules = {'base': 'base', 'hp_hc': 'hphc'}
+        formule = formules.get(getattr(meta, 'formule_tarifaire_fournisseur', None))
+        if not formule:
+            return {'formule_enedis': False, 'changement_formule': False}
+        vals = {'formule_enedis': formule, 'type_tarif_periode': formule, 'changement_formule': False}
+        nouvelle = formules.get(getattr(meta, 'nouvelle_formule_tarifaire_fournisseur', None))
+        quand = getattr(meta, 'date_changement_formule_fournisseur', None)
+        if nouvelle and quand:
+            libelle = dict(self._fields['type_tarif_periode']._description_selection(self.env))[nouvelle]
+            vals['changement_formule'] = f'{libelle} depuis le {fields.Date.to_date(quand).strftime("%d/%m/%Y")}'
+        return vals
 
     @api.model
     def _vals_signalements(self, meta):
@@ -773,6 +793,7 @@ class SouscriptionPeriode(models.Model):
                 )
         if self._est_facturee_emise():
             vals.pop('signalements')  # figés à l'émission, comme les relevés
+            vals.pop('type_tarif_periode', None)  # la formule facturée ne bouge plus
         else:
             vals['releve_ids'] = [(5, 0, 0)] + [
                 (0, 0, self._releve_vals_depuis_objet(releve)) for releve in (meta.releves_utilises or [])

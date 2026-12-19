@@ -5,6 +5,7 @@ méta-périodes, prestations F15 — et la pile se recalcule d'elle-même.
 Seule la couture réseau est simulée (fabrique du client, ADR 0024 §6)."""
 
 from datetime import date
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from dateutil.relativedelta import relativedelta
@@ -194,3 +195,22 @@ class TestPassageMatin(SouscriptionsTestCase):
 
         self.assertIn('bogue', self._campagne().passage_erreur)
         self.assertFalse(self._periode(), 'le passage est annulé en entier')
+
+    def test_le_matin_recopie_l_etat_enedis_des_contrats(self):
+        client = _client([self._meta()])
+        client.etat_enedis.return_value = SimpleNamespace(
+            contrats=[
+                SimpleNamespace(
+                    ref_situation_contractuelle=RSC,
+                    connue=True,
+                    puissance_souscrite_kva=9.0,
+                    formule_tarifaire_fournisseur=None,
+                    date_entree=None,
+                    num_compteur=None,
+                )
+            ],
+            points_sans_contrat=[],
+            mois=None,
+        )
+        self._passer(client)
+        self.assertEqual(self.souscription_base.puissance_souscrite, '9')

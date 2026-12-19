@@ -13,6 +13,7 @@ from . import (
     souscription_cheque_energie,
     souscription_chronologie,
     souscription_consentement,
+    souscription_etat_enedis,
     souscription_mail_config,
     souscription_periode,
     souscription_periode_ligne,

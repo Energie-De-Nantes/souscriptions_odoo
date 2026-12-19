@@ -49,7 +49,12 @@
                         <field name="cotitulaires" widget="many2many_tags" options="{'no_create': True}"/>
                     </div>
                     <group>
-                        <field name="date_debut"/>
+                        <field name="date_debut" readonly="enedis_date_entree"/>
+                        <!-- Recopiés d'Enedis (#416) : ne se saisissent plus tant qu'Enedis les donne. -->
+                        <field name="enedis_puissance" invisible="1"/>
+                        <field name="enedis_formule" invisible="1"/>
+                        <field name="enedis_date_entree" invisible="1"/>
+                        <field name="enedis_compteur" invisible="1"/>
                         <!-- À auteur unique (ADR 0031) : seul le pull des sorties C15
                              écrit date_fin, jamais de saisie manuelle depuis les vues. -->
                         <field name="date_fin" readonly="1"/>
@@ -57,9 +62,9 @@
                     <div class="row">
                         <div class="col-lg-6">
                             <group string="Caractéristiques facturantes">
-                                <field name="puissance_souscrite" required="not puissance_hors_grille" invisible="puissance_hors_grille"/>
+                                <field name="puissance_souscrite" required="not puissance_hors_grille" invisible="puissance_hors_grille" readonly="enedis_puissance"/>
                                 <field name="puissance_hors_grille" invisible="not motif_facturation_manuelle and not puissance_hors_grille" placeholder="Ex. : 42 / 48 / 60 / 60 kVA"/>
-                                <field name="type_tarif"/>
+                                <field name="type_tarif" readonly="enedis_formule"/>
                                 <field name="config_cadrans"/>
                                 <field name="lisse"/>
                                 <field name="provision_mensuelle_kwh" invisible="not lisse or type_tarif != 'base'" string="Provision mensuelle Base (kWh)"/>
@@ -75,7 +80,7 @@
                             <group string="Point de livraison">
                                 <field name="pdl"/>
                                 <field name="adresse_pdl"/>
-                                <field name="ref_compteur"/>
+                                <field name="ref_compteur" readonly="enedis_compteur"/>
                             </group>
                             <group string="Paiement">
                                 <field name="mode_paiement"/>

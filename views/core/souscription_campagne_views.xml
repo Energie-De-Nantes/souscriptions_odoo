@@ -80,7 +80,9 @@
                     </group>
                     <separator string="Périodes"/>
                     <field name="periode_ids" nolabel="1" readonly="1">
-                        <list open_form_view="True" default_order="a_la_main_depuis">
+                        <!-- « editable » seulement pour avoir le bouton d'ouverture en pleine page :
+                             le champ est en lecture seule, rien ne s'édite dans la liste. -->
+                        <list editable="bottom" open_form_view="True" default_order="a_la_main_depuis">
                             <field name="souscription_id"/>
                             <field name="partner_id"/>
                             <field name="mois_annee" optional="hide"/>
@@ -184,6 +186,7 @@
         <field name="view_mode">list,form</field>
         <field name="domain">[('is_facture_energie', '=', True), ('move_type', '=', 'out_invoice'),
             ('state', '=', 'posted'), ('amount_residual', '>', 0), ('mode_paiement', '=', 'prelevement')]</field>
+        <field name="context">{'create': False}</field>
     </record>
 
     <menuitem

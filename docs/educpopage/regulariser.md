@@ -69,6 +69,9 @@ Campagne de facturation, sans saisie manuelle :
    dont la dernière mensuelle est facturée. C'est une régularisation **ordinaire** — mêmes
    candidats, même calcul, mêmes prix historiques — mais son émission **ferme le livre** : le
    contrat passe à l'état **« résiliée »**, définitivement.
+   Le chèque énergie de l'usager·ère s'impute sur cette facture de clôture. S'il en reste, ou
+   si une clôture échoue, la période de clôture revient dans la pile « À la main » : rembourser
+   le reste (paiement sortant lettré avec le chèque), puis signer.
 
 Un contrat dont la clôture n'est pas encore prête (dernière mensuelle pas émise, rien à solder
 pour le moment) est simplement ignoré ce mois-ci et retenté au suivant — ni erreur, ni alarme.

@@ -1,6 +1,6 @@
 from babel.dates import format_date
 from dateutil.relativedelta import relativedelta
-from odoo import api, fields, models
+from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
 PROVISIONS = ('provision_base_kwh', 'provision_hp_kwh', 'provision_hc_kwh')
@@ -748,6 +748,22 @@ class SouscriptionPeriode(models.Model):
             if vals['qualite'] == 'incalculable':
                 # Rien de mesuré à écrire : ne pas effacer une estimation saisie.
                 vals = {champ: valeur for champ, valeur in vals.items() if not champ.startswith('energie_')}
+        # Rien de mesuré avant : les énergies présentes sont une estimation saisie,
+        # que la vraie donnée remplace en la laissant lisible (#408).
+        if self.qualite in ('absente', 'incalculable'):
+            remplacees = [
+                f'{self._fields[champ].string} {self[champ]:g}'
+                for champ in ('energie_base_kwh', 'energie_hp_kwh', 'energie_hc_kwh')
+                if champ in vals and self[champ] and self[champ] != vals[champ]
+            ]
+            if remplacees:
+                self.souscription_id.message_post(
+                    body=_(
+                        "Période %(mois)s : les données d'Enedis remplacent l'estimation saisie (%(estimation)s).",
+                        mois=self.mois_annee,
+                        estimation=', '.join(remplacees),
+                    )
+                )
         if not self._est_facturee_emise():
             vals['releve_ids'] = [(5, 0, 0)] + [
                 (0, 0, self._releve_vals_depuis_objet(releve)) for releve in (meta.releves_utilises or [])

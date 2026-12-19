@@ -10,6 +10,12 @@
             <xpath expr="//form" position="inside">
                 <app data-string="Souscriptions" string="Souscriptions" name="souscriptions_odoo"
                      groups="account.group_account_manager">
+                    <block title="Facturation du mois" id="souscriptions_facturation">
+                        <setting id="seuil_incalculables"
+                                 help="Part de compteurs communicants sans consommation calculable au-delà de laquelle le mois attend ses données.">
+                            <field name="seuil_incalculables"/>
+                        </setting>
+                    </block>
                     <block title="Encaissement" id="souscriptions_encaissement">
                         <setting id="journal_monnaie_locale"
                                  help="Journal bancaire dédié à la monnaie locale (Moneko), cible de l'encaissement une-clic (ADR 0033).">

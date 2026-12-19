@@ -9,7 +9,7 @@ from .souscription_periode import PROVISIONS
 RAISONS = {
     'echec': (
         'Échec de la facturation',
-        'Corriger la cause, puis relancer « Facturer » depuis la campagne.',
+        'Corriger la cause, puis relancer « Facturer le mois ».',
     ),
     'manuel': (
         'Contrat facturé à la main',

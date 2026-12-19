@@ -159,6 +159,16 @@ class SouscriptionChequeEnergie(models.Model):
             )
             payment.action_post()
             cheque.write({'payment_id': payment.id, 'state': 'valide'})
+        self._rafraichir_clotures()
+
+    def _rafraichir_clotures(self):
+        """Le solde d'un chèque a bougé : un contrat déjà soldé de son titulaire a
+        peut-être un reste à rembourser (#409), ou n'en a plus."""
+        resilies = self.env['souscription.souscription'].search(
+            [('partner_id', 'in', self.partner_id.ids), ('etat', '=', 'resiliee')]
+        )
+        Periode = self.env['souscription.periode']
+        Periode._periodes_cloture(resilies)._recalculer_raisons()
 
     @api.model
     def _setup_compta(self):
@@ -296,4 +306,5 @@ class SouscriptionChequeEnergie(models.Model):
                 continue
             (ligne_paiement + ligne_facture).reconcile()
             consommes += cheque
+        consommes._rafraichir_clotures()
         return consommes

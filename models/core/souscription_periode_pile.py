@@ -255,6 +255,16 @@ class SouscriptionPeriodePile(models.Model):
         }
         return [code for code in RAISONS if actives.get(code)]
 
+    def _recalculer_raisons(self):
+        """Force le recalcul des raisons, quand ce qui les change ne le déclenche pas."""
+        for nom in ('raisons', 'raison', 'a_la_main', 'a_la_main_depuis'):
+            self.env.add_to_compute(self._fields[nom], self)
+        self.flush_recordset(['raisons', 'raison', 'a_la_main', 'a_la_main_depuis'])
+
+    @api.model
+    def _periodes_cloture(self, souscriptions):
+        return self.browse([s._periode_cloture().id for s in souscriptions if s._periode_cloture()])
+
     def _cheque_a_rembourser(self):
         """Reste des chèques énergie validés du titulaire, une fois son contrat
         soldé et s'il n'en a plus aucun autre facturé ; 0 sinon."""
@@ -266,7 +276,8 @@ class SouscriptionPeriodePile(models.Model):
             [
                 ('partner_id', '=', souscription.partner_id.id),
                 ('id', '!=', souscription.id),
-                ('etat', 'in', ('en_service', 'en_attente_cloture')),
+                # Un contrat qui attend sa RSC (déménagement) prendra le chèque.
+                ('etat', 'in', ('en_instance', 'en_service', 'en_attente_cloture')),
             ]
         )
         if autres:
@@ -290,8 +301,9 @@ class SouscriptionPeriodePile(models.Model):
             )
         )
 
-    # ponytail: changer le seuil ne recalcule pas les raisons déjà stockées ; elles
-    # suivent au prochain tirage. Recalcul explicite si on le change souvent.
+    # Certaines raisons lisent ce qui ne déclenche pas ce calcul (seuils de la
+    # société, solde des chèques, autres contrats du titulaire) : le passage du
+    # matin les recalcule chaque jour, et la validation d'un chèque tout de suite.
     @api.depends(
         'echec_facturation',
         'qualite',
@@ -396,7 +408,8 @@ class SouscriptionPeriodePile(models.Model):
             raisons.discard('echec')
             # Même chose pour les prestations : on vérifie celles-ci, pas les prochaines.
             raisons.discard('prestation')
-            prestations = periode._prestations_a_verifier()
+            montrees = 'prestation' in periode.raisons.split(',')
+            prestations = periode._prestations_a_verifier() if montrees else self.env['souscription.refacturation']
             libelles = ', '.join(RAISONS[code][0] for code in periode.raisons.split(','))
             periode.write(
                 {
@@ -468,7 +481,12 @@ class SouscriptionPeriodePile(models.Model):
                 lignes = periode._composer_lignes(grille)
             except UserError:
                 lignes = []  # pas de prix ou pas de puissance : rien à prévoir encore
+            # Elles partent avec la première facture du contrat, pas avec chaque mois en retard.
+            ouvertes = periode.souscription_id.periode_ids.filtered(lambda p: not p._est_facturee_emise())
+            premiere = periode == ouvertes.sorted('date_debut')[:1]
             en_file = periode.souscription_id.refacturation_ids.filtered(lambda r: r.etat == 'a_refacturer')
+            if not premiere:
+                en_file = en_file.browse()
             periode.montant_prevu = sum(
                 vals['quantity'] * vals['price_unit'] for _cmd, _id, vals in lignes if vals.get('product_id')
             ) + sum(r.prix * r.quantite for r in en_file)

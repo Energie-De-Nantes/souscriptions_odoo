@@ -71,6 +71,19 @@ class TestEcranDuMois(SouscriptionsTestCase):
         recap = self.env['souscription.facturer.mois'].with_context(default_campagne_id=self.campagne.id).create({})
         self.assertEqual(recap.nb_pretes, 2, 'mars, et février en retard')
 
+    def test_apres_une_facturation_partielle_on_peut_relancer(self):
+        """Les Périodes déjà émises comptent dans le garde-fou : sinon il ne reste
+        que les cas difficiles, et le ratio bloque toute relance."""
+        self.env.company.seuil_incalculables = 60
+        self.prete.statut_communication = 'communicante'
+        self._facturer()  # la Période prête part
+        self.a_la_main.write(
+            {'lignes_a_la_main': False, 'qualite': 'incalculable', 'statut_communication': 'communicante'}
+        )
+        self.campagne.invalidate_recordset()
+        self.assertFalse(self.campagne.donnees_attendues, '1 sur 2 : sous le seuil')
+        self.campagne.action_facturer()
+
     def test_un_compteur_filtre_la_liste_en_dessous(self):
         self.campagne.action_filtrer_a_la_main()
         self.assertEqual(self.campagne.periode_ids, self.a_la_main)

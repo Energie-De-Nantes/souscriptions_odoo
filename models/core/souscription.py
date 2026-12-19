@@ -688,7 +688,7 @@ class Souscription(models.Model):
             corrigees, inchangees, erreurs)`, même gabarit que les deux
             autres pulls (méta-périodes, sync F15) — consommé par le bouton
             `action_tirer_sorties_c15` (toast) et par tout appelant non-UI
-            (automate d'amorçage, tests). `erreurs` porte des triplets
+            (passage du matin, tests). `erreurs` porte des triplets
             `(libellé, res_model, res_id)` (#366) — les trois autres listes
             restent des libellés simples."""
         perimetre = self.search([('etat', '!=', 'resiliee'), ('ref_situation_contractuelle', '!=', False)])

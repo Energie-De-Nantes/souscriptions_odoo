@@ -22,8 +22,8 @@
 # à bind, `bind` sert le chemin bascule odoo.sh, hors sujet ici). Garde-fous fail-closed
 # (charte migration) vérifiés avant ET après chargement : aucun mail sortant, aucun
 # règlement SEPA groupé — une base non conforme arrête le script. Les crons tournent
-# (--max-cron-threads=2 depuis le 19/07/2026) : le module en dépend (amorçage de
-# campagne, vidanges, poll RSC — ADR 0035/0036) ; le fail-closed mail repose sur
+# (--max-cron-threads=2 depuis le 19/07/2026) : le module en dépend (passage du
+# matin, facturation du mois, poll RSC — ADR 0035/0036) ; le fail-closed mail repose sur
 # l'absence d'ir.mail_server (vérifiée ci-dessous) + aucun SMTP joignable du conteneur.
 #
 # Secrets electricore (ELECTRICORE_URL / _API_KEY) : injectés depuis Proton Pass —
@@ -130,7 +130,7 @@ fi
 
 # --- Mode prod : bring-up détaché, câblage souscriptions_migration, garde-fous ---
 
-# Les crons tournent volontairement (le module en dépend : amorçage, vidanges, poll RSC).
+# Les crons tournent volontairement (le module en dépend : passage du matin, facturation du mois, poll RSC).
 # Le fail-closed « aucun mail sortant » est porté par assert_garde_fous (ir.mail_server
 # vide) — un mail mis en file sans serveur SMTP finit en exception, il ne sort pas.
 

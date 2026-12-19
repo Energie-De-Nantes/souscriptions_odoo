@@ -1,4 +1,5 @@
-from odoo import fields, models
+from odoo import _, api, fields, models
+from odoo.exceptions import ValidationError
 
 
 class ResCompany(models.Model):
@@ -28,14 +29,26 @@ class ResCompany(models.Model):
     jour_commande_m023 = fields.Integer(
         string='Jour de commande des relevés (M023)',
         default=3,
-        help='À partir de ce jour du mois suivant, les relevés du mois se commandent sur SGE (#409).',
+        help='À partir de ce jour du mois suivant, les relevés du mois se commandent sur SGE.',
+    )
+    seuil_prestations = fields.Float(
+        string='Seuil des prestations Enedis à vérifier (€ HT)',
+        default=3.0,
+        help='Une prestation Enedis refacturée au-dessus de ce montant retient sa période dans la pile '
+        "jusqu'à vérification. Les indemnités et les gestes commerciaux ne sont jamais retenus.",
     )
     seuil_incalculables = fields.Float(
         string='Seuil de données manquantes (%)',
         default=5.0,
         help='Au-delà de cette part de compteurs communicants sans consommation calculable, '
-        'le mois attend ses données : la pile ne se remplit pas et la facturation est refusée (#408).',
+        'le mois attend ses données : la pile ne se remplit pas et la facturation est refusée.',
     )
+
+    @api.constrains('jour_commande_m023')
+    def _check_jour_commande_m023(self):
+        for societe in self:
+            if not 1 <= societe.jour_commande_m023 <= 31:
+                raise ValidationError(_('Le jour de commande des relevés doit être entre 1 et 31.'))
 
     journal_monnaie_locale_id = fields.Many2one(
         'account.journal',

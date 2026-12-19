@@ -37,11 +37,11 @@ négociés des professionnel·les.
 
 ## [Piloter la campagne du mois](facturer.md)
 
-Chaque mois écoulé a son tableau de bord : la Campagne de facturation, la
-check-list partagée du·de la facturiste. Quatre temps s'y déroulent — Tirer,
-Vérifier, Facturer, Solder : la machine rapatrie les données et calcule,
-l'humain vérifie, décide et engage. La page explique les étapes, les portes de
-vérification, les compteurs d'avancement et le journal du mois.
+Chaque mois écoulé a son écran, qui se lit comme un parcours : données reçues,
+prêtes ou à la main, émises, envoyées, réglées. Les données arrivent seules
+chaque matin, le cas courant se facture d'un bouton, et ce qui sort du cas
+courant attend dans la pile « À la main » avec sa raison. La page explique les
+compteurs, la pile, le récapitulatif avant de facturer et le journal du mois.
 
 ## [La facture d'énergie](facture.md)
 
@@ -63,8 +63,8 @@ sortie d'un·e usager·ère : la régularisation de clôture qui ferme le livre.
 
 Une fois les factures parties, il reste à recevoir l'argent. Chaque contrat
 porte son mode de paiement (prélèvement, monnaie locale, espèces, virement,
-chèque) ; une vue unique montre ce qui reste à encaisser, une étape de campagne
-prépare les prélèvements, et le chèque énergie — l'aide de l'État — a son
+chèque) ; une vue unique montre ce qui reste à encaisser, un menu prépare les
+prélèvements, et le chèque énergie — l'aide de l'État — a son
 registre complet, du courrier reçu au paiement des factures.
 
 ## [Le raccordement](raccordement.md)
@@ -105,7 +105,7 @@ dans un journal où rien ne s'efface : c'est lui, la preuve.
     Tout le monde n'a pas les mêmes menus à l'écran, et c'est voulu.
 
     - Le·la **facturiste** voit tout le quotidien : les Souscriptions, les
-      Périodes, la Campagne de facturation (menu « Cycle de facturation »),
+      Périodes, le mois de facturation (menu « Facturer le mois »),
       les Régularisations, les Règlements en attente, les Chèques énergie et
       le tableau des raccordements.
     - Le rôle **gestionnaire** (« Souscriptions / Gestionnaire » dans Odoo) voit en plus les menus de réglage :

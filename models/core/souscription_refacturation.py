@@ -74,6 +74,9 @@ class SouscriptionRefacturation(models.Model):
     # opt-out de la facturation automatique. Tant que coché et non facturée, la
     # prestation reste en file (cf. souscription.periode._facturer).
     en_attente = fields.Boolean(string='En attente', default=False)
+    # Regardée par un humain (signature de la Période qui la porte, #409) : une
+    # prestation au-dessus du seuil ne retient plus la pile.
+    verifiee = fields.Boolean(string='Vérifiée', readonly=True, copy=False)
 
     # État dérivé pour le groupage/les stats de l'écran de vérification (ADR 0012).
     # L'ordre des valeurs pilote l'ordre des groupes. `facture_id` prime : il reste
@@ -134,7 +137,7 @@ class SouscriptionRefacturation(models.Model):
             tuple[list[str], list[str], list[tuple]] : `(creees, ignorees,
             erreurs)`, même gabarit que les deux autres pulls (méta-périodes,
             sorties C15) — consommé par le bouton `synchroniser_depuis_electricore`
-            (toast) et par tout appelant non-UI (automate d'amorçage, tests).
+            (toast) et par tout appelant non-UI (passage du matin, tests).
             `erreurs` porte des triplets `(libellé, res_model, res_id)`
             (#366) — `ignorees` (RSC inconnue, aucune souscription à
             désigner) reste une liste de libellés simples.

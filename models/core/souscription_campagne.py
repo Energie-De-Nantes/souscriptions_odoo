@@ -35,7 +35,8 @@ ETATS = {
     'envoyee': 'Envoyées',
     'reglee': 'Réglées',
 }
-PAYEES = ('paid', 'in_payment', 'reversed')
+# `reversed` n'en est pas : une facture corrigée par avoir n'est pas payée.
+PAYEES = ('paid', 'in_payment')
 
 
 class SouscriptionCampagneFacturation(models.Model):
@@ -69,7 +70,7 @@ class SouscriptionCampagneFacturation(models.Model):
     total_emis_ttc = fields.Monetary(
         string='Total émis TTC', compute='_compute_compteurs', currency_field='currency_id'
     )
-    prochaine_etape = fields.Text(string='Et maintenant ?', compute='_compute_compteurs')
+    et_maintenant = fields.Text(string='Et maintenant ?', compute='_compute_compteurs')
 
     # ponytail: filtre partagé par tous ceux qui ouvrent ce mois ; par personne
     # (contexte) si deux facturistes travaillent le même mois en même temps.
@@ -85,6 +86,7 @@ class SouscriptionCampagneFacturation(models.Model):
     )
     passage_reussi_le = fields.Datetime(string='Données à jour le', readonly=True, copy=False)
     passage_erreur = fields.Text(string='Dernier passage en échec', readonly=True, copy=False)
+    passage_demande = fields.Boolean(string='Passage demandé', readonly=True, copy=False)
 
     # Relevés M023 (#409) : déposés à la main sur SGE ; le mois dit quand, et où on en est.
     releves_commandes_le = fields.Date(string='Relevés commandés le', readonly=True, copy=False)
@@ -137,7 +139,7 @@ class SouscriptionCampagneFacturation(models.Model):
 
     def _reporter_notes_precedentes(self):
         """Reprend les notes « à reporter, non traitées » de la campagne du
-        mois précédent, comme prérequis repris (rappel doux, non bloquant).
+        mois précédent, comme rappel (doux, non bloquant).
 
         Chaîne naturellement (N -> N+1 -> N+2…) : la note copiée conserve
         `à_reporter=True` et repart `traité=False`, donc redevient elle-même
@@ -227,9 +229,11 @@ class SouscriptionCampagneFacturation(models.Model):
         return periodes.facture_id
 
     def _etat(self, periode):
+        facture = periode.facture_id
+        if periode.a_la_main and (facture or periode.facture_legacy_ref):
+            return 'a_la_main'  # une Période de clôture revient dans la pile même émise (#409)
         if periode.facture_legacy_ref:
             return 'reglee'  # facturée dans l'ancien système : plus rien à faire ici
-        facture = periode.facture_id
         if facture:
             if facture.payment_state in PAYEES:
                 return 'reglee'
@@ -259,18 +263,19 @@ class SouscriptionCampagneFacturation(models.Model):
         for campagne in self:
             perimetre, periodes, etats = campagne._periodes_par_etat()
             campagne.nb_perimetre = len(perimetre)
-            campagne.nb_recues = len(periodes) - len(etats['attente'])
+            recues = periodes.filtered(lambda p: p.qualite != 'absente' or p.facture_id or p.facture_legacy_ref)
+            campagne.nb_recues = len(recues)
             campagne.nb_pretes = len(etats['prete'])
             campagne.nb_a_la_main = len(etats['a_la_main'])
             campagne.nb_emises = len(etats['emise'])
             campagne.nb_envoyees = len(etats['envoyee'])
             campagne.nb_reglees = len(etats['reglee'])
-            factures = periodes.facture_id
+            factures = periodes.facture_id.filtered(lambda f: f.state == 'posted')
             campagne.nb_factures_emises = len(factures)
             campagne.total_emis_ttc = sum(factures.mapped('amount_total_signed'))  # un avoir (#419) se déduit
-            campagne.prochaine_etape = campagne._prochaine_etape()
+            campagne.et_maintenant = campagne._et_maintenant()
 
-    def _prochaine_etape(self):
+    def _et_maintenant(self):
         """Ce qu'il faut faire maintenant, pour quelqu'un qui n'a jamais facturé."""
         if self.facturation_en_cours:
             return _('La facturation tourne en tâche de fond. Les compteurs avancent à chaque rechargement.')
@@ -341,20 +346,47 @@ class SouscriptionCampagneFacturation(models.Model):
 
     @api.model
     def _cron_passage_matin(self):
+        """Chaque matin, le dernier mois révolu, ouvert s'il manque ; et tout mois
+        pour lequel quelqu'un a demandé « Rafraîchir maintenant »."""
         mois = self._default_mois()
-        campagne = self.search([('mois', '=', mois)], limit=1) or self.create({'mois': mois})
-        campagne._passer_matin()
+        campagnes = self.search([('mois', '=', mois)], limit=1) or self.create({'mois': mois})
+        campagnes |= self.search([('passage_demande', '=', True)])
+        for campagne in campagnes:
+            campagne._passer_matin()
+        # Les raisons sont stockées, mais certaines lisent ce qui ne déclenche rien
+        # (seuils, chèques, autres contrats) : on les remet à jour chaque matin.
+        Periode = self.env['souscription.periode']
+        ouvertes = Periode.search([('facture_id', '=', False), ('facture_legacy_ref', '=', False)])
+        resilies = self.env['souscription.souscription'].search([('etat', '=', 'resiliee')])
+        (ouvertes | Periode._periodes_cloture(resilies))._recalculer_raisons()
 
     def _compute_donnees_attendues(self):
+        """Part des Périodes du mois qui attendent encore leurs données : compteurs
+        communicants incalculables, et Périodes sans aucune donnée (on ne sait pas
+        encore si leur compteur communique). Les Périodes déjà émises comptent au
+        dénominateur : sinon, après une première facturation, il ne resterait que
+        les cas difficiles et le ratio bloquerait toute relance. Au-delà du seuil
+        de la société, le mois attend."""
         Periode = self.env['souscription.periode']
         for campagne in self:
-            communicantes = [('mois', '=', campagne.mois), ('statut_communication', '=', 'communicante')]
-            total = Periode.search_count(communicantes)
-            manquantes = Periode.search_count(communicantes + [('qualite', '=', 'incalculable')])
+            du_mois = [
+                ('mois', '=', campagne.mois),
+                ('souscription_id', 'in', campagne._souscriptions_facturables().ids),
+                '|',
+                ('statut_communication', '=', 'communicante'),
+                ('qualite', '=', 'absente'),
+            ]
+            total = Periode.search_count(du_mois)
+            manquantes = Periode.search_count(
+                du_mois
+                + [('facture_id', '=', False), ('facture_legacy_ref', '=', False)]
+                + [('qualite', 'in', ('incalculable', 'absente'))]
+            )
             campagne.donnees_attendues = bool(total) and manquantes * 100 > total * self.env.company.seuil_incalculables
 
     def action_rafraichir(self):
-        """Le passage du matin, tout de suite, en tâche de fond."""
+        """Le passage du matin pour ce mois-ci, tout de suite, en tâche de fond."""
+        self.passage_demande = True
         self.env.ref('souscriptions_odoo.ir_cron_passage_matin')._trigger()
 
     def _pull_sorties_c15_donnees(self):
@@ -380,10 +412,19 @@ class SouscriptionCampagneFacturation(models.Model):
                 cibles = self._souscriptions_facturables() - emises.souscription_id
                 self.env['souscription.pull.meta.periodes.service'].pull(cibles, self.mois)
                 self._sync_f15_donnees()
-        except UserError as exc:
-            self.passage_erreur = f'{format_datetime(self.env, fields.Datetime.now())} : {exc}'
+        except OperationalError:
+            raise  # base perdue ou conflit d'accès : le cron reprendra
+        except Exception as exc:
+            if not isinstance(exc, UserError):
+                _logger.exception('Passage du matin de %s : échec.', self.name)
+            self.write(
+                {
+                    'passage_erreur': f'{format_datetime(self.env, fields.Datetime.now())} : {exc}',
+                    'passage_demande': False,
+                }
+            )
             return
-        self.write({'passage_reussi_le': fields.Datetime.now(), 'passage_erreur': False})
+        self.write({'passage_reussi_le': fields.Datetime.now(), 'passage_erreur': False, 'passage_demande': False})
 
     # === Relevés à commander (M023) ===
 
@@ -391,24 +432,44 @@ class SouscriptionCampagneFacturation(models.Model):
     def _compute_releves_consigne(self):
         aujourd_hui = fields.Date.context_today(self)
         for campagne in self:
-            des_le = campagne.mois + relativedelta(months=1, day=self.env.company.jour_commande_m023)
+            if not campagne.mois:
+                campagne.releves_consigne = False
+                continue
+            des_le = campagne._commande_possible_le()
             if campagne.releves_commandes_le:
                 campagne.releves_consigne = _(
-                    'Relevés commandés le %s.', format_date(campagne.releves_commandes_le, locale='fr_FR')
+                    'Relevés commandés le %(jour)s.', jour=format_date(campagne.releves_commandes_le, locale='fr_FR')
                 )
             elif aujourd_hui < des_le:
                 campagne.releves_consigne = _(
-                    'Relevés : trop tôt, à commander sur SGE à partir du %s.', format_date(des_le, locale='fr_FR')
+                    'Relevés : trop tôt, à commander sur SGE à partir du %(jour)s.',
+                    jour=format_date(des_le, locale='fr_FR'),
                 )
             else:
                 campagne.releves_consigne = _(
                     'Relevés à commander : déposer la demande M023 du périmètre sur SGE, puis « Relevés commandés ».'
                 )
 
+    def _commande_possible_le(self):
+        self.ensure_one()
+        return self.mois + relativedelta(months=1, day=self.env.company.jour_commande_m023)
+
     def action_releves_commandes(self):
+        for campagne in self:
+            if fields.Date.context_today(campagne) < campagne._commande_possible_le():
+                raise UserError(
+                    _(
+                        'Trop tôt : les relevés de %(mois)s se commandent à partir du %(jour)s.',
+                        mois=campagne.name,
+                        jour=format_date(campagne._commande_possible_le(), locale='fr_FR'),
+                    )
+                )
         self.write(
             {'releves_commandes_le': fields.Date.context_today(self), 'releves_commandes_par_id': self.env.user.id}
         )
+
+    def action_releves_annuler(self):
+        self.write({'releves_commandes_le': False, 'releves_commandes_par_id': False})
 
     # === Facturer le mois (#407, #409) ===
 
@@ -498,6 +559,7 @@ class SouscriptionCampagneFacturation(models.Model):
         clôture pas encore prête ressort au passage suivant. Un essai par contrat,
         commité un par un ; une erreur n'annule que le sien."""
         souscriptions = self.env['souscription.souscription'].search([('etat', '=', 'en_attente_cloture')])
+        self.env['ir.cron']._commit_progress(remaining=len(souscriptions))
         emises, erreurs = 0, []
         for souscription in souscriptions:
             try:
@@ -509,6 +571,9 @@ class SouscriptionCampagneFacturation(models.Model):
             except Exception as exc:
                 _logger.warning('Clôture de %s : échec.', souscription.name, exc_info=True)
                 erreurs.append((f'{souscription.name} : {exc}', souscription._name, souscription.id))
+                # La clôture ratée rejoint la pile, sur sa Période de clôture.
+                souscription._periode_cloture().echec_facturation = _('Clôture : %s', exc)
+            self.env['ir.cron']._commit_progress(1)
         return emises, erreurs
 
     def _terminer_facturation(self, comptes, erreurs=None, alerte=False):
@@ -561,6 +626,7 @@ class SouscriptionFacturerMois(models.TransientModel):
     nb_pretes = fields.Integer(string='Factures à émettre', compute='_compute_recap')
     montant_prevu = fields.Monetary(string='Montant prévu HT', compute='_compute_recap')
     montant_precedent = fields.Monetary(string='Mois précédent HT', compute='_compute_recap')
+    ecart_precedent = fields.Monetary(string='Écart avec le mois précédent', compute='_compute_recap')
     nb_a_la_main = fields.Integer(string='Restent à la main', compute='_compute_recap')
     lettre_ecrite = fields.Boolean(string='Lettre du mois écrite', compute='_compute_recap')
 
@@ -569,14 +635,20 @@ class SouscriptionFacturerMois(models.TransientModel):
         for recap in self:
             campagne = recap.campagne_id
             _perimetre, _periodes, etats = campagne._periodes_par_etat()
-            recap.nb_pretes = len(etats['prete'])
-            recap.montant_prevu = sum(etats['prete'].mapped('montant_prevu'))
+            # Ce qui partira vraiment : le mois et les retards, des contrats facturables.
+            contrats = campagne._souscriptions_a_facturer()
+            domaine = self.env['souscription.souscription']._domaine_periodes_a_facturer(campagne.mois)
+            partiront = self.env['souscription.periode'].search(domaine + [('souscription_id', 'in', contrats.ids)])
+            recap.nb_pretes = len(partiront)
+            recap.montant_prevu = sum(partiront.mapped('montant_prevu'))
             recap.nb_a_la_main = len(etats['a_la_main'])
             recap.lettre_ecrite = not is_html_empty(campagne.lettre_mois)
             precedent = self.env['souscription.periode'].search(
                 [('mois', '=', campagne.mois - relativedelta(months=1)), ('facture_id', '!=', False)]
             )
-            recap.montant_precedent = sum(precedent.facture_id.mapped('amount_untaxed_signed'))
+            emises = precedent.facture_id.filtered(lambda f: f.state == 'posted')
+            recap.montant_precedent = sum(emises.mapped('amount_untaxed_signed'))
+            recap.ecart_precedent = recap.montant_prevu - recap.montant_precedent
 
     def action_confirmer(self):
         self.campagne_id.action_facturer()
@@ -586,7 +658,7 @@ class SouscriptionFacturerMois(models.TransientModel):
 class SouscriptionCampagneNote(models.Model):
     """Note de campagne (#159, ADR 0025) : modèle dédié, pas le chatter — le
     chatter ne sait ni flaguer « à reporter » ni se chaîner d'un mois à
-    l'autre. Une note « à reporter » non traitée renaît comme **prérequis
+    l'autre. Une note « à reporter » non traitée renaît comme **rappel
     repris** (rappel doux, non bloquant) dans la campagne suivante tant
     qu'elle reste non traitée (chaînage N→N+1→N+2…, cf.
     `SouscriptionCampagneFacturation._reporter_notes_precedentes`).
@@ -605,7 +677,7 @@ class SouscriptionCampagneNote(models.Model):
 
     # Prérequis repris (#159) : pointeur vers la note du mois précédent dont
     # celle-ci est la reprise — truthy = rappel doux à mettre en avant côté
-    # vue. Jamais un prérequis DAG : aucune étape ne lit note_ids/reprise.
+    # vue. Rappel seulement : rien ne lit note_ids/reprise pour bloquer.
     origine_note_id = fields.Many2one(
         'souscription.campagne.note', string='Reprise de', readonly=True, ondelete='set null'
     )

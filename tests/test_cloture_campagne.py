@@ -386,3 +386,88 @@ class TestRegulariserClotures(SouscriptionsTestCase):
         recap = next(corps for corps in campagne.message_ids.mapped('body') if 'Clôtures soldées : 1' in corps)
         self.assertIn('panne après émission', recap)
         self.assertIn(f'data-oe-id="{ko.id}"', recap, 'lien vers le contrat fautif')
+
+        # La clôture ratée rejoint la pile, sur sa Période de clôture (#409).
+        self.assertTrue(ko._periode_cloture().a_la_main)
+        self.assertIn('panne après émission', ko._periode_cloture().consigne)
+        self.assertFalse(saine._periode_cloture().a_la_main)
+
+    # --- Le reste d'un chèque énergie se rembourse, depuis la pile (#409) ---
+
+    def _contrat_sorti_avec_cheque(self, montant):
+        client = self.env['res.partner'].create({'name': 'Usager sorti', 'email': 'sorti@example.com'})
+        contrat = self._souscription_lissee('RSC-CLOTURE-CHEQUE', 'PDL_CLOTURE_CHEQUE')
+        contrat.partner_id = client
+        self._periode_legacy(contrat, 1, energie_base_kwh=225.0)  # écart +25 kWh : facture de clôture
+        contrat.date_fin = date(2024, 1, 31)
+        cheque = self.env['souscription.cheque_energie'].create(
+            {'numero': 'CHQ-SORTIE', 'partner_id': client.id, 'montant': montant, 'date_expiration': date(2025, 3, 31)}
+        )
+        cheque.action_valider()
+        return contrat, cheque
+
+    def test_le_reste_du_cheque_a_rembourser_rejoint_la_pile(self):
+        self._grille_moulin('Grille Clôture Chèque')
+        contrat, cheque = self._contrat_sorti_avec_cheque(194.0)
+
+        with self._sans_appel_reseau():
+            self._regulariser(self._campagne(date(2024, 2, 1)))
+
+        self.assertEqual(contrat.etat, 'resiliee')
+        self.assertGreater(cheque.solde, 0, 'la facture de clôture a consommé une partie du chèque')
+        periode = contrat._periode_cloture()
+        self.assertTrue(periode.a_la_main)
+        self.assertIn('cloture', periode.raisons)
+        self.assertIn(f'{cheque.solde:.2f}', periode.consigne)
+
+        periode.verification_note = 'Remboursé par virement le 5 février'
+        periode.action_verifier()
+        self.assertFalse(periode.a_la_main)
+
+    def test_un_cheque_consomme_par_la_cloture_ne_va_pas_dans_la_pile(self):
+        self._grille_moulin('Grille Clôture Chèque Consommé')
+        contrat, cheque = self._contrat_sorti_avec_cheque(1.0)
+
+        with self._sans_appel_reseau():
+            self._regulariser(self._campagne(date(2024, 2, 1)))
+
+        self.assertFalse(cheque.solde)
+        self.assertFalse(contrat._periode_cloture().a_la_main)
+
+    def test_un_cheque_valide_apres_la_sortie_rejoint_la_pile(self):
+        """Le client envoie son chèque après être parti : il faut quand même le rembourser."""
+        self._grille_moulin('Grille Clôture Chèque Tardif')
+        contrat, _cheque = self._contrat_sorti_avec_cheque(1.0)  # consommé par la clôture
+        with self._sans_appel_reseau():
+            self._regulariser(self._campagne(date(2024, 2, 1)))
+        self.assertFalse(contrat._periode_cloture().a_la_main)
+
+        tardif = self.env['souscription.cheque_energie'].create(
+            {
+                'numero': 'CHQ-TARDIF',
+                'partner_id': contrat.partner_id.id,
+                'montant': 50.0,
+                'date_expiration': date(2025, 3, 31),
+            }
+        )
+        tardif.action_valider()
+
+        self.assertTrue(contrat._periode_cloture().a_la_main)
+
+    def test_pas_de_remboursement_si_un_nouveau_contrat_attend_sa_rsc(self):
+        """Déménagement : le chèque servira sur le nouveau contrat."""
+        self._grille_moulin('Grille Clôture Déménagement')
+        contrat, _cheque = self._contrat_sorti_avec_cheque(194.0)
+        self.env['souscription.souscription'].create(
+            {
+                'partner_id': contrat.partner_id.id,
+                'pdl': 'PDL_NOUVEAU_LOGEMENT',
+                'puissance_souscrite': '6',
+                'type_tarif': 'base',
+                'date_debut': date(2024, 2, 1),
+            }
+        )
+        with self._sans_appel_reseau():
+            self._regulariser(self._campagne(date(2024, 2, 1)))
+
+        self.assertFalse(contrat._periode_cloture().a_la_main)

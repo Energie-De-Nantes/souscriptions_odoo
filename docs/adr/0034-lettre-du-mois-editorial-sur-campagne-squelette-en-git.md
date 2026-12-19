@@ -290,3 +290,10 @@ changer de moteur **silencieusement**.
 donc `env` est accessible depuis un corps — n'importe quel·le utilisateur·rice ayant accès aux
 Réglages peut y placer du code exécuté à l'envoi. On n'en a **pas besoin** (la résolution est
 en Python) ; c'est une raison de plus pour que ce corps ne soit jamais un lieu d'édition.
+
+## Amendement (#409) — plus de porte « Mot du mois »
+
+Les portes et le DAG disparaissent avec l'écran du mois. La lettre reste portée par le mois et
+reportée du mois précédent ; le récapitulatif de « Facturer le mois » dit si elle est écrite et
+prévient quand elle est vide, sans bloquer. Le raisonnement tient : une lettre vide reste une
+décision légitime, et c'est maintenant l'humain qui confirme en connaissance de cause.

@@ -134,7 +134,7 @@ class SouscriptionRefacturation(models.Model):
             tuple[list[str], list[str], list[tuple]] : `(creees, ignorees,
             erreurs)`, même gabarit que les deux autres pulls (méta-périodes,
             sorties C15) — consommé par le bouton `synchroniser_depuis_electricore`
-            (toast) et par tout appelant non-UI (automate d'amorçage, tests).
+            (toast) et par tout appelant non-UI (passage du matin, tests).
             `erreurs` porte des triplets `(libellé, res_model, res_id)`
             (#366) — `ignorees` (RSC inconnue, aucune souscription à
             désigner) reste une liste de libellés simples.

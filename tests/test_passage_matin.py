@@ -5,7 +5,7 @@ méta-périodes, prestations F15 — et la pile se recalcule d'elle-même.
 Seule la couture réseau est simulée (fabrique du client, ADR 0024 §6)."""
 
 from datetime import date
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from dateutil.relativedelta import relativedelta
 from odoo.addons.souscriptions_odoo.models.core import souscription_pull_meta_periodes_service as service_module
@@ -157,3 +157,40 @@ class TestPassageMatin(SouscriptionsTestCase):
         self.assertEqual(self._periode().energie_base_kwh, 310.0)
         traces = self.souscription_base.message_ids.mapped('body')
         self.assertTrue(any('222' in str(corps) for corps in traces), "l'estimation remplacée reste lisible")
+
+    def test_un_flux_vide_attend_ses_donnees(self):
+        """electricore n'a encore rien ingéré : tout le parc naît sans donnée."""
+        self.souscription_hphc.with_context(rsc_automatisme=True).write(
+            {'ref_situation_contractuelle': 'RSC-MATIN-HPHC'}
+        )
+        self._passer(_client([]))
+
+        campagne = self._campagne()
+        self.assertTrue(campagne.donnees_attendues)
+        self.assertEqual(campagne.nb_a_la_main, 0)
+
+    def test_rafraichir_tire_le_mois_ouvert(self):
+        ancien = self.mois - relativedelta(months=1)
+        campagne = self.env['souscription.campagne.facturation'].create({'mois': ancien})
+        campagne.action_rafraichir()
+        fin = self.mois
+        meta = periode_meta(
+            ref_situation_contractuelle=RSC, mois_annee=f'{ancien:%Y-%m}', debut=str(ancien), fin=str(fin)
+        )
+
+        self._passer(_client([meta]))
+
+        periode = self.env['souscription.periode'].search(
+            [('souscription_id', '=', self.souscription_base.id), ('mois', '=', ancien)]
+        )
+        self.assertEqual(periode.energie_base_kwh, 280.0)
+        self.assertFalse(campagne.passage_demande)
+
+    def test_une_erreur_imprevue_se_voit_aussi(self):
+        with patch.object(
+            type(self.env['souscription.campagne.facturation']), '_sync_f15_donnees', side_effect=ValueError('bogue')
+        ):
+            self._passer(_client([self._meta()]))
+
+        self.assertIn('bogue', self._campagne().passage_erreur)
+        self.assertFalse(self._periode(), 'le passage est annulé en entier')

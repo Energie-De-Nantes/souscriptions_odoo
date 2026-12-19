@@ -145,7 +145,7 @@ class SouscriptionPullMetaPeriodesService(models.AbstractModel):
                     # Skip-and-report durable (#341, ADR 0036 décision
                     # 8a) : l'erreur va au chatter de la souscription
                     # fautive, au point d'échec, pour les deux chemins
-                    # (bouton manuel ET futur automate d'amorçage).
+                    # (passage du matin comme bouton « Rafraîchir maintenant »).
                     souscription.message_post(body=f'Pull méta-périodes ({mois_str}) : échec — {exc}')
                     # Triplet (libellé, modèle, id) — pas juste le libellé
                     # (#366) : porte de quoi construire un lien HTML vers

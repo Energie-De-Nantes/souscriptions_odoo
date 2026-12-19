@@ -37,17 +37,16 @@ Le mail qui accompagne les factures mensuelles porte, en plus des faits de factu
 éditorial, c'est la **lettre du mois**, et elle vit sur la Campagne de facturation : fiche
 Campagne, onglet « Lettre du mois ».
 
-Le geste mensuel : à la création de la campagne, la lettre arrive **pré-remplie avec celle
-du mois précédent**. Le·la facturiste l'ouvre, change les dates, retire ce qui est périmé,
-ajoute le mot du mois — puis valide la porte « Mot du mois » sur le tableau de bord de la
-campagne. Pas besoin d'un·e développeur·euse pour changer un horaire de permanence : c'est
+Le geste mensuel : à l'ouverture du mois, la lettre arrive **pré-remplie avec celle du mois
+précédent**. Le·la facturiste l'ouvre, change les dates, retire ce qui est périmé, ajoute le
+mot du mois. Le récapitulatif de « Facturer le mois » rappelle si elle est écrite. Pas besoin d'un·e développeur·euse pour changer un horaire de permanence : c'est
 un champ de texte riche, sous votre main.
 
 ### L'envoi des factures
 
-L'envoi fait partie de « Facturer » (voir [facturer](facturer.md)), qui ne s'ouvre que quand la
-porte « Mot du mois » est validée : la campagne ne peut pas envoyer une lettre que personne
-n'a relue.
+L'envoi fait partie de « Facturer le mois » (voir [facturer](facturer.md)). Son
+récapitulatif dit si la lettre du mois est écrite, et prévient quand elle est vide : les
+mails partiraient sans elle.
 
 Chaque facture émise part avec son PDF joint, en tâche de fond. Si l'adresse manque ou si le
 serveur mail la refuse, elle reste dans le compteur « À envoyer » de la campagne, sans bloquer
@@ -84,8 +83,8 @@ défaut.
       tarif solidaire, bénévoles. Vous la réécrivez chaque mois à partir de celle du mois
       précédent, sans développeur·euse : changer un horaire ne demandera plus jamais un
       déploiement. C'est bien le pouvoir que vous vouliez ?
-    - Valider la porte « Mot du mois » avec une lettre VIDE est légitime (« rien à dire ce
-      mois-ci ») : la porte valide une décision, pas une écriture. D'accord ?
+    - Facturer avec une lettre vide reste possible (« rien à dire ce mois-ci ») : le
+      récapitulatif prévient, il ne bloque pas. D'accord ?
 
 ## Les règles du jeu
 
@@ -146,8 +145,8 @@ Modèles et code :
   config propre au module (délibérément ni `res.company` ni `res.config.settings`, hors
   d'atteinte du rôle facturiste), enregistrement unique ouvert par le menu.
 - [`models/core/souscription_campagne.py`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/models/core/souscription_campagne.py)
-  — champ `lettre_mois` (report M-1 → M via `_reporter_lettre_precedente`), porte
-  `mot_du_mois` (type `porte`, racine du DAG), qui garde l'étape `facturer`.
+  — champ `lettre_mois` (report M-1 → M via `_reporter_lettre_precedente`), rappelé par le
+  récapitulatif de « Facturer le mois » (`souscription.facturer.mois.lettre_ecrite`).
 - [`models/core/account_move.py`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/models/core/account_move.py)
   — la facture **tire** : computes non stockés `lettre_du_mois`, `qr_moneko_image_url`,
   `is_regularisation_cloture`, textes permanents ; surcharge de `_get_mail_template()`

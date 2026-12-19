@@ -6,6 +6,7 @@ from odoo.exceptions import UserError
 PROVISIONS = ('provision_base_kwh', 'provision_hp_kwh', 'provision_hc_kwh')
 # Réglages recopiés du contrat qu'un humain peut aussi saisir sur la Période ; les
 # autres sont en lecture seule.
+FORMULES = {'base': 'base', 'hp_hc': 'hphc'}  # formule fournisseur Enedis -> type_tarif
 REGLAGES_SAISISSABLES = (*PROVISIONS, 'lignes_a_la_main')
 
 
@@ -724,26 +725,26 @@ class SouscriptionPeriode(models.Model):
             'source_hash': meta.source_hash,
             **self._vals_signalements(meta),
             **self._vals_formule(meta),
+            # Le compteur n'a compté qu'en Base une partie du mois : HP et HC sont partiels.
+            'ventilation_incomplete': meta.ventilation_hp_hc_complete is False,
         }
 
     @api.model
     def _vals_formule(self, meta):
         """Formule fournisseur du mois (#416, electricore #783) : celle du premier jour
         de la Période. Un changement dans le mois ne joue qu'au mois suivant : il
-        reste en alerte. Vide si Enedis ne la donne pas : la Période suit alors son contrat."""
-        formules = {'base': 'base', 'hp_hc': 'hphc'}
-        formule = formules.get(getattr(meta, 'formule_tarifaire_fournisseur', None))
+        reste en alerte. Rien si Enedis ne la donne pas : la Période garde ce qu'elle a."""
+        formule = FORMULES.get(meta.formule_tarifaire_fournisseur)
         if not formule:
-            return {'formule_enedis': False, 'changement_formule': False}
+            return {}
         vals = {'formule_enedis': formule, 'type_tarif_periode': formule, 'changement_formule': False}
-        nouvelle = formules.get(getattr(meta, 'nouvelle_formule_tarifaire_fournisseur', None))
-        quand = getattr(meta, 'date_changement_formule_fournisseur', None)
-        if nouvelle and quand:
+        nouvelle = FORMULES.get(meta.nouvelle_formule_tarifaire_fournisseur)
+        quand = meta.date_changement_formule_fournisseur
+        if nouvelle and quand and nouvelle != formule:
             libelle = dict(self._fields['type_tarif_periode']._description_selection(self.env))[nouvelle]
             vals['changement_formule'] = f'{libelle} depuis le {fields.Date.to_date(quand).strftime("%d/%m/%Y")}'
         return vals
 
-    @api.model
     def _vals_signalements(self, meta):
         """Signalements d'electricore sur ce contrat et ce mois (#416, electricore
         ADR-0060) : des faits, sans gravité ; la pile décide quoi en faire."""
@@ -793,7 +794,8 @@ class SouscriptionPeriode(models.Model):
                 )
         if self._est_facturee_emise():
             vals.pop('signalements')  # figés à l'émission, comme les relevés
-            vals.pop('type_tarif_periode', None)  # la formule facturée ne bouge plus
+            for champ in ('type_tarif_periode', 'formule_enedis', 'changement_formule'):
+                vals.pop(champ, None)  # la formule facturée ne bouge plus
         else:
             vals['releve_ids'] = [(5, 0, 0)] + [
                 (0, 0, self._releve_vals_depuis_objet(releve)) for releve in (meta.releves_utilises or [])

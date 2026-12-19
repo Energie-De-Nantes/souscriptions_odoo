@@ -114,7 +114,8 @@ laisse le mois à la formule du 1er, avec une alerte.
 Les *Périodes* qui sortent du cas nominal, avec leur **raison** (contrat facturé à la main, aucune
 donnée Enedis, conso incalculable, PDL différent, lissé sans provision, mois en retard dont le contrat a
 changé depuis, échec de la facturation, **prestation Enedis à vérifier**, **relevé manquant à une borne
-du mois** signalé par electricore)
+du mois** signalé par electricore, **HP/HC incomplètes** quand le compteur n'a compté qu'en Base une partie
+du mois)
 et quoi faire. Les raisons sont **recalculées**, jamais saisies. Une Période en sort quand la cause
 disparaît, ou quand quelqu'un la **signe** avec une explication ; une raison nouvelle l'y remet, et un
 réglage du contrat qui change ce qu'elle facture annule la signature. Un

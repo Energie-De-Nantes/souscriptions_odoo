@@ -121,6 +121,7 @@ def periode_meta(**overrides):
         energie_base_kwh=280.0,
         energie_hp_kwh=None,
         energie_hc_kwh=None,
+        ventilation_hp_hc_complete=None,
         turpe_fixe_eur=8.5,
         turpe_variable_eur=4.2,
         cta_eur=1.1,

@@ -64,3 +64,52 @@ class TestFormuleDuMois(SouscriptionsTestCase):
         self._tirer(formule_tarifaire_fournisseur='hp_hc')
         self.assertEqual(periode.formule_enedis, 'hphc')
         self.assertEqual(periode.type_tarif_periode, 'hphc')
+
+    def test_un_contrat_lisse_garde_sa_provision_quand_sa_formule_change(self):
+        self.souscription_base.write({'lisse': True, 'provision_mensuelle_kwh': 300.0})
+        periode = self._tirer(formule_tarifaire_fournisseur='base')
+        self.souscription_base.write({'type_tarif': 'hphc', 'provision_hp_kwh': 200.0, 'provision_hc_kwh': 100.0})
+        self.assertEqual((periode.type_tarif_periode, periode.provision_base_kwh), ('base', 300.0))
+        self.assertNotIn('provision', periode.raisons or '')
+
+    def test_reprendre_le_contrat_garde_la_formule_d_enedis(self):
+        periode = self._tirer(formule_tarifaire_fournisseur='hp_hc', energie_hp_kwh=180.0, energie_hc_kwh=100.0)
+        periode.coeff_pro_periode = 0.07  # un autre écart, pour que la reprise ait lieu
+        periode.action_reprendre_contrat()
+        self.assertEqual(periode.type_tarif_periode, 'hphc')
+
+    def test_une_formule_qui_change_fait_tomber_la_signature(self):
+        periode = self._tirer(formule_tarifaire_fournisseur='base', qualite='incalculable', energie_base_kwh=None)
+        periode.verification_note = 'Estimation saisie'
+        periode.action_verifier()
+        self._tirer(formule_tarifaire_fournisseur='hp_hc', qualite='incalculable', energie_base_kwh=None)
+        self.assertFalse(periode.raisons_verifiees)
+
+    def test_enedis_qui_ne_dit_plus_rien_ne_change_rien(self):
+        periode = self._tirer(formule_tarifaire_fournisseur='hp_hc', energie_hp_kwh=180.0, energie_hc_kwh=100.0)
+        self._tirer(source_hash='autre', energie_hp_kwh=180.0, energie_hc_kwh=100.0)
+        self.assertEqual((periode.formule_enedis, periode.type_tarif_periode), ('hphc', 'hphc'))
+
+    def test_une_periode_emise_garde_la_formule_affichee(self):
+        periode = self._tirer(formule_tarifaire_fournisseur='base')
+        periode.facture_legacy_ref = 'FAC/EMISE'
+        self._tirer(formule_tarifaire_fournisseur='hp_hc', source_hash='autre')
+        self.assertEqual(periode.formule_enedis, 'base')
+
+    def test_hp_hc_incompletes_retiennent_la_periode(self):
+        """Le compteur n'a compté qu'en Base une partie du mois : HP et HC sont partiels."""
+        periode = self._tirer(
+            formule_tarifaire_fournisseur='hp_hc',
+            energie_hp_kwh=50.0,
+            energie_hc_kwh=20.0,
+            ventilation_hp_hc_complete=False,
+        )
+        self.assertIn('ventilation', periode.raisons)
+
+    def test_un_aller_retour_dans_le_mois_n_alerte_pas(self):
+        periode = self._tirer(
+            formule_tarifaire_fournisseur='base',
+            date_changement_formule_fournisseur='2024-03-15',
+            nouvelle_formule_tarifaire_fournisseur='base',
+        )
+        self.assertNotIn('formule changée', periode.alertes or '')

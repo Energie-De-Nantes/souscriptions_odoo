@@ -12,10 +12,9 @@ from odoo import _, api, fields, models
 from psycopg2 import OperationalError
 
 from .electricore_client_fabrique import traduire_exceptions_electricore
+from .souscription_periode import FORMULES
 
 _logger = logging.getLogger(__name__)
-
-FORMULES = {'base': 'base', 'hp_hc': 'hphc'}
 
 
 class SouscriptionEtatEnedis(models.Model):

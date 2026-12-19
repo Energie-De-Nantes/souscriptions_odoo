@@ -205,9 +205,9 @@ class SouscriptionPullMetaPeriodesService(models.AbstractModel):
         # (#783) se recopient à chaque tirage, tant que la Période n'est pas émise.
         if not existante._est_facturee_emise():
             hors_empreinte = {**existante._vals_signalements(meta), **existante._vals_formule(meta)}
-            if not hors_empreinte['formule_enedis']:
-                hors_empreinte.pop('formule_enedis')  # Enedis ne dit rien : la Période garde ce qu'elle a
             changes = {champ: valeur for champ, valeur in hors_empreinte.items() if existante[champ] != valeur}
+            if 'type_tarif_periode' in changes:
+                changes['raisons_verifiees'] = False  # ce qu'elle facture change : on revérifie
             if changes:
                 existante.write(changes)
 

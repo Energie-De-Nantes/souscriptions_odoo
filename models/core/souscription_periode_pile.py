@@ -40,6 +40,11 @@ RAISONS = {
         'Vérifier la prestation (motif, montant), puis signer. Si elle ne doit pas partir ce mois-ci, '
         'la mettre en attente dans les prestations à refacturer.',
     ),
+    'cloture': (
+        'Clôture : chèque énergie à rembourser',
+        "Le contrat est soldé et son titulaire n'a plus de contrat facturé : lui rembourser le reste de son "
+        'chèque énergie (paiement sortant lettré avec le chèque), puis signer.',
+    ),
     'reglages': (
         'Réglages différents du contrat',
         'Le contrat a changé alors que ce mois était déjà passé. Si le contrat était faux, « Reprendre les réglages '
@@ -223,7 +228,12 @@ class SouscriptionPeriodePile(models.Model):
         """Codes des raisons actives, dans l'ordre de ``RAISONS``."""
         self.ensure_one()
         if self._est_facturee_emise():
-            return []
+            # Seule la Période de clôture revient après émission : la clôture se
+            # traite au même endroit que le reste (#409).
+            if not self._est_periode_cloture():
+                return []
+            actives = {'echec': self.echec_facturation, 'cloture': self._cheque_a_rembourser()}
+            return [code for code in RAISONS if actives.get(code)]
         souscription = self.souscription_id
         au_reel = self._a_tamponner()
         actives = {
@@ -243,7 +253,28 @@ class SouscriptionPeriodePile(models.Model):
             'prestation': bool(self._prestations_a_verifier()),
             'reglages': self._ecarts_contrat(),
         }
-        return [code for code in RAISONS if actives[code]]
+        return [code for code in RAISONS if actives.get(code)]
+
+    def _cheque_a_rembourser(self):
+        """Reste des chèques énergie validés du titulaire, une fois son contrat
+        soldé et s'il n'en a plus aucun autre facturé ; 0 sinon."""
+        self.ensure_one()
+        souscription = self.souscription_id
+        if souscription.etat != 'resiliee':
+            return 0.0
+        autres = self.env['souscription.souscription'].search_count(
+            [
+                ('partner_id', '=', souscription.partner_id.id),
+                ('id', '!=', souscription.id),
+                ('etat', 'in', ('en_service', 'en_attente_cloture')),
+            ]
+        )
+        if autres:
+            return 0.0
+        cheques = self.env['souscription.cheque_energie'].search(
+            [('partner_id', '=', souscription.partner_id.id), ('state', '=', 'valide')]
+        )
+        return sum(cheques.mapped('solde'))
 
     def _prestations_a_verifier(self):
         """Prestations Enedis en file pour ce contrat, au-dessus du seuil, que
@@ -290,6 +321,9 @@ class SouscriptionPeriodePile(models.Model):
         'souscription_id.refacturation_ids.prix',
         'souscription_id.refacturation_ids.quantite',
         'souscription_id.refacturation_ids.verifiee',
+        # La clôture soldée (émission de la régul) : le reste du chèque se lit alors.
+        'souscription_id.etat',
+        'regularisation_id',
     )
     def _compute_raisons(self):
         for periode in self:
@@ -317,6 +351,8 @@ class SouscriptionPeriodePile(models.Model):
                 f'{r.libelle} {r.prix * r.quantite:.2f} €' for r in periode._prestations_a_verifier()
             )
             consignes['prestation'] += f' ({prestations})'
+            if 'cloture' in (periode.raisons or ''):
+                consignes['cloture'] += f' Reste : {periode._cheque_a_rembourser():.2f} €.'
             lignes = [consignes[code] for code in (periode.raisons or '').split(',') if code]
             periode.consigne = '\n'.join(lignes)
 

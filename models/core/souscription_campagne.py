@@ -229,9 +229,11 @@ class SouscriptionCampagneFacturation(models.Model):
         return periodes.facture_id
 
     def _etat(self, periode):
+        facture = periode.facture_id
+        if periode.a_la_main and (facture or periode.facture_legacy_ref):
+            return 'a_la_main'  # une Période de clôture revient dans la pile même émise (#409)
         if periode.facture_legacy_ref:
             return 'reglee'  # facturée dans l'ancien système : plus rien à faire ici
-        facture = periode.facture_id
         if facture:
             if facture.payment_state in PAYEES:
                 return 'reglee'
@@ -559,6 +561,8 @@ class SouscriptionCampagneFacturation(models.Model):
             except Exception as exc:
                 _logger.warning('Clôture de %s : échec.', souscription.name, exc_info=True)
                 erreurs.append((f'{souscription.name} : {exc}', souscription._name, souscription.id))
+                # La clôture ratée rejoint la pile, sur sa Période de clôture.
+                souscription._periode_cloture().echec_facturation = _('Clôture : %s', exc)
             self.env['ir.cron']._commit_progress(1)
         return emises, erreurs
 

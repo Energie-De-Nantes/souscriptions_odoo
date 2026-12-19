@@ -47,7 +47,8 @@ le lendemain.
 Une période y arrive quand le calcul automatique ne suffit pas : aucune donnée
 d'Enedis, consommation incalculable sur un contrat non lissé, PDL différent,
 lissé sans provision, contrat facturé à la main, réglages changés, prestation
-Enedis au-dessus du seuil (3 € HT par défaut) à vérifier… Chacune dit
+Enedis au-dessus du seuil (3 € HT par défaut) à vérifier, clôture en échec, reste
+d'un chèque énergie à rembourser à un·e usager·ère parti·e… Chacune dit
 quoi faire. On corrige la cause, ou on signe « Vérifié à la main » avec un mot
 d'explication (voir [facture](facture.md)). Les autres périodes n'attendent pas.
 

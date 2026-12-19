@@ -111,7 +111,10 @@ réglage du contrat qui change ce qu'elle facture annule la signature. Un
 **échec de facturation** garde le message de l'erreur et s'efface à la relance suivante. Une
 **prestation Enedis** refacturée au-dessus d'un seuil réglable (3 € HT par défaut, montant de la
 ligne) retient la Période jusqu'à ce qu'une signature la marque vérifiée ; une prestation suivante y
-revient. Indemnités et gestes commerciaux ne s'arrêtent jamais. Elle ne peut pas être
+revient. Indemnités et gestes commerciaux ne s'arrêtent jamais. La **Période de clôture** y revient
+même émise, pour ce qui demande quelqu'un : une clôture en échec, ou le **reste d'un chèque énergie à
+rembourser** une fois le contrat soldé (si le titulaire n'a plus de contrat facturé). On rembourse, puis
+on signe. Elle ne peut pas être
 facturée et **ne retient pas** les autres. Chaque contrat du périmètre a sa Période du mois, même
 sans donnée Enedis (qualité *Aucune donnée*).
 On y corrige les quantités (énergie, jours, puissance : les prix restent calculés), ou on écrit

@@ -147,6 +147,24 @@ class TestRefacturation(SouscriptionsTestCase):
         self.assertEqual(ligne_neg.price_unit, -30.0)
         self.assertLess(ligne_neg.price_subtotal, 0, 'la ligne réduit le total')
 
+    def test_mois_au_total_negatif_sort_en_avoir(self):
+        """#419 : des indemnités Enedis qui dépassent la conso du mois donnent un
+        avoir émis, au total positif, au lieu de bloquer le contrat dans la pile."""
+        periode = self.create_test_periode(self.souscription_base, energie_base_kwh=10.0)
+        presta = self._presta(
+            self.souscription_base, reference='F15-NEG-TOT', libelle='Pénalité coupure', prix=-500.0, nature='indemnite'
+        )
+        self.assertLess(periode.montant_prevu, 0, 'le montant prévu annonce un avoir')
+
+        self.facturer(self.souscription_base)
+
+        avoir = periode.facture_id
+        self.assertEqual(avoir.move_type, 'out_refund')
+        self.assertEqual(avoir.state, 'posted')
+        self.assertGreater(avoir.amount_total, 0)
+        self.assertEqual(presta.facture_id, avoir)
+        self.assertTrue(avoir.sending_data, "l'avoir part à l'envoi comme une facture")
+
     def test_facture_rassemblee_porte_une_section_prestations_enedis(self):
         """#279 : une facture avec des Refacturations rassemblées porte UNE
         section « Prestations Enedis », en tête des lignes de prestations."""

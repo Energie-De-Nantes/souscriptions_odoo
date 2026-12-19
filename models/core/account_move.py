@@ -184,6 +184,10 @@ class AccountMove(models.Model):
         énergie (le lettrage exige une écriture comptabilisée), puis demande
         d'envoi. Période et relevés se verrouillent d'eux-mêmes : la facture existe."""
         facture = self.create(vals)
+        # Total négatif (indemnités Enedis > conso, #419) : Odoo refuse de poster,
+        # le geste natif le change en avoir aux quantités inversées.
+        if facture.amount_total < 0:
+            facture.action_switch_move_type()
         facture._post(soft=False)
         if facture.regularisation_id:
             facture.regularisation_id._solder_provisions()

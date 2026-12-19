@@ -77,7 +77,7 @@ class SouscriptionPeriodePile(models.Model):
     montant_prevu = fields.Float(
         string='Montant prévu HT (€)',
         compute='_compute_montant_prevu',
-        help='Ce que la période facturerait maintenant, hors prestations Enedis.',
+        help='Ce que la période facturerait maintenant, prestations Enedis en file comprises. Négatif : un avoir.',
     )
 
     # Le message de l'erreur qui a empêché la facture (#407). Effacé à chaque
@@ -379,6 +379,9 @@ class SouscriptionPeriodePile(models.Model):
         'provision_hp_kwh',
         'provision_hc_kwh',
         'facture_id',
+        'souscription_id.refacturation_ids.etat',
+        'souscription_id.refacturation_ids.prix',
+        'souscription_id.refacturation_ids.quantite',
     )
     def _compute_montant_prevu(self):
         for periode in self:
@@ -389,6 +392,7 @@ class SouscriptionPeriodePile(models.Model):
                 lignes = periode._composer_lignes(grille)
             except UserError:
                 lignes = []  # pas de prix ou pas de puissance : rien à prévoir encore
+            en_file = periode.souscription_id.refacturation_ids.filtered(lambda r: r.etat == 'a_refacturer')
             periode.montant_prevu = sum(
                 vals['quantity'] * vals['price_unit'] for _cmd, _id, vals in lignes if vals.get('product_id')
-            )
+            ) + sum(r.prix * r.quantite for r in en_file)

@@ -215,20 +215,15 @@ class TestCampagneFacturer(SouscriptionsTestCase):
         self.assertTrue(ko.a_la_main)
         self.assertEqual(ko.raison, 'echec')
 
-    @mute_logger(LOG_ECHEC)
     def test_geste_plus_gros_que_la_facture(self):
-        """Odoo refuse un total négatif : la Période attend dans la pile, et le
-        geste mis en attente laisse repartir la facture sans lui."""
+        """Un total négatif sort en avoir (#419) : rien ne reste dans la pile."""
         periode = self._periode(self.souscription_base)
         geste = self._presta(prix=-5000.0)
         self._facturer()
-        self.assertEqual(periode.raison, 'echec')
 
-        geste.en_attente = True
-        self._facturer()
-
-        self.assertTrue(periode.facture_id)
-        self.assertFalse(geste.facture_id)
+        self.assertFalse(periode.raison)
+        self.assertEqual(periode.facture_id.move_type, 'out_refund')
+        self.assertEqual(geste.facture_id, periode.facture_id)
 
     @mute_logger(LOG_ECHEC)
     def test_contrat_sans_contact_rejoint_la_pile(self):

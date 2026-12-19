@@ -15,6 +15,10 @@
                                  help="Part de compteurs communicants sans consommation calculable au-delà de laquelle le mois attend ses données.">
                             <field name="seuil_incalculables"/>
                         </setting>
+                        <setting id="jour_commande_m023"
+                                 help="Jour du mois suivant à partir duquel commander les relevés M023 sur SGE.">
+                            <field name="jour_commande_m023"/>
+                        </setting>
                     </block>
                     <block title="Encaissement" id="souscriptions_encaissement">
                         <setting id="journal_monnaie_locale"

@@ -5,6 +5,7 @@ montre un récapitulatif avant de lancer."""
 
 from datetime import date
 
+from freezegun import freeze_time
 from odoo.tests.common import tagged
 
 from .common import SouscriptionsTestCase
@@ -83,3 +84,31 @@ class TestEcranDuMois(SouscriptionsTestCase):
 
         recap = self.env['souscription.facturer.mois'].with_context(default_campagne_id=self.campagne.id).create({})
         self.assertGreater(recap.montant_precedent, 0)
+
+
+@tagged('souscriptions', 'souscriptions_mois', 'post_install', '-at_install')
+class TestRelevesACommander(SouscriptionsTestCase):
+    """Relevés M023 (#409) : le mois dit quand les commander, et où on en est."""
+
+    def _mois(self):
+        return self.env['souscription.campagne.facturation'].create({'mois': date(2024, 3, 1)})
+
+    def test_trop_tot_avant_le_jour_de_commande(self):
+        with freeze_time('2024-04-02'):
+            self.assertIn('trop tôt', self._mois().releves_consigne)
+
+    def test_a_commander_ensuite(self):
+        with freeze_time('2024-04-03'):
+            self.assertIn('à commander', self._mois().releves_consigne)
+
+    def test_commandes_se_voit(self):
+        with freeze_time('2024-04-05'):
+            mois = self._mois()
+            mois.action_releves_commandes()
+            self.assertEqual(mois.releves_commandes_le, date(2024, 4, 5))
+            self.assertIn('commandés le', mois.releves_consigne)
+
+    def test_le_jour_de_commande_se_regle(self):
+        self.env.company.jour_commande_m023 = 10
+        with freeze_time('2024-04-05'):
+            self.assertIn('trop tôt', self._mois().releves_consigne)

@@ -64,9 +64,16 @@
                     <group>
                         <group>
                             <field name="mois"/>
+                            <field name="passage_reussi_le"/>
                         </group>
                         <group>
-                            <field name="passage_reussi_le"/>
+                            <label for="releves_consigne"/>
+                            <div class="o_row">
+                                <field name="releves_consigne"/>
+                                <field name="releves_commandes_le" invisible="1"/>
+                                <button name="action_releves_commandes" type="object" string="Relevés commandés"
+                                        class="btn-link" invisible="releves_commandes_le"/>
+                            </div>
                         </group>
                     </group>
                     <separator string="Périodes"/>

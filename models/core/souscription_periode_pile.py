@@ -252,7 +252,7 @@ class SouscriptionPeriodePile(models.Model):
             'absente': self.qualite == 'absente',
             # Un lissé se facture sur sa provision : sa conso du mois n'y change rien.
             # Le relevé manquant rend l'énergie incalculable : même règle.
-            'borne': au_reel and any(s.get('code') == 'borne_manquante' for s in self.signalements or []),
+            'borne': au_reel and 'borne' in self._raisons_signalees(),
             'incalculable': self.qualite == 'incalculable' and au_reel,
             'pdl': self.pdl_enedis and self.pdl_enedis != souscription.pdl,
             # Sur les cadrans facturés : une provision Base ne couvre pas un tarif HP/HC.
@@ -298,20 +298,35 @@ class SouscriptionPeriodePile(models.Model):
         )
         return sum(cheques.mapped('solde'))
 
+    def _raisons_signalees(self):
+        """Raisons que les signalements d'electricore portent sur cette Période."""
+        self.ensure_one()
+        return {
+            SIGNALEMENTS_RAISONS[s.get('code')]
+            for s in self.signalements or []
+            if s.get('code') in SIGNALEMENTS_RAISONS
+        }
+
     def _detail_bornes(self):
         """Bornes sans relevé et dernier relevé reçu pour ce contrat, tels que mesurés
         par electricore (mesures de `borne_manquante`, contrat 3.11.1)."""
         self.ensure_one()
 
         def jour(valeur):
-            return fields.Date.to_date(valeur).strftime('%d/%m/%Y')
+            try:
+                return fields.Date.to_date(valeur).strftime('%d/%m/%Y')
+            except (TypeError, ValueError, AttributeError):
+                return str(valeur)  # mesure mal formée : on l'affiche telle quelle plutôt que de planter
 
         details = []
         for signalement in self.signalements or []:
             if signalement.get('code') != 'borne_manquante':
                 continue
             mesures = signalement.get('mesures') or {}
-            bornes = mesures.get('dates_bornes') or []
+            bornes = mesures.get('dates_bornes') or mesures.get('date_borne') or []
+            if isinstance(bornes, str):
+                bornes = [bornes]
+            bornes = [borne for borne in bornes if borne]
             if bornes:
                 details.append(f'borne du {", ".join(jour(b) for b in bornes)}')
             dernier = mesures.get('dernier_releve_contrat')

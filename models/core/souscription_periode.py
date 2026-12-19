@@ -771,7 +771,9 @@ class SouscriptionPeriode(models.Model):
                         estimation=', '.join(remplacees),
                     )
                 )
-        if not self._est_facturee_emise():
+        if self._est_facturee_emise():
+            vals.pop('signalements')  # figés à l'émission, comme les relevés
+        else:
             vals['releve_ids'] = [(5, 0, 0)] + [
                 (0, 0, self._releve_vals_depuis_objet(releve)) for releve in (meta.releves_utilises or [])
             ]

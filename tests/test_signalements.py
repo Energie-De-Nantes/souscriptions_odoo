@@ -74,3 +74,13 @@ class TestSignalements(SouscriptionsTestCase):
             ]
         )
         self.assertNotIn('borne', periode.raisons)
+
+    def test_une_periode_emise_garde_ses_signalements(self):
+        periode = self._tirer(qualite='réelle', energie_base_kwh=280.0, signalements=[_signalement('code_futur')])
+        periode.facture_legacy_ref = 'FAC/EMISE'
+        self._tirer(qualite='réelle', energie_base_kwh=290.0, source_hash='autre', signalements=[])
+        self.assertEqual(periode.signalements[0]['code'], 'code_futur')
+
+    def test_des_mesures_mal_formees_ne_cassent_pas_la_consigne(self):
+        periode = self._tirer(signalements=[_signalement('borne_manquante', dates_bornes=[None, 'pas-une-date'])])
+        self.assertIn('pas-une-date', periode.consigne)

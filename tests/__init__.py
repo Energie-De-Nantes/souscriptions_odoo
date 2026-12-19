@@ -36,6 +36,7 @@ from . import (
     test_mails_raccordement,
     test_meta_exhaustivite,
     test_paiements_reglements_attente,
+    test_passage_matin,
     test_periode_atterrissage,
     test_periode_composition,
     test_periode_energie,

@@ -27,8 +27,10 @@ from dateutil.relativedelta import relativedelta
 from markupsafe import Markup, escape
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
-from odoo.tools import is_html_empty
+from odoo.tools import format_datetime, is_html_empty
 from psycopg2 import OperationalError
+
+from .souscription_periode_pile import SANS_CONSO
 
 _logger = logging.getLogger(__name__)
 
@@ -321,6 +323,14 @@ class SouscriptionCampagneFacturation(models.Model):
         string='Total émis TTC', compute='_compute_stats_bandeau', currency_field='currency_id'
     )
 
+    donnees_attendues = fields.Boolean(
+        string='Données pas encore arrivées',
+        compute='_compute_donnees_attendues',
+        help='Trop de compteurs communicants sans consommation calculable : le mois attend ses données.',
+    )
+    passage_reussi_le = fields.Datetime(string='Données à jour le', readonly=True, copy=False)
+    passage_erreur = fields.Text(string='Dernier passage en échec', readonly=True, copy=False)
+
     # Colonne « Étapes faites (X/Y) » de la liste des campagnes (#301) :
     # lecture de l'historique sans ouvrir chaque mois — Char plutôt que deux
     # Integer, plus simple à afficher tel quel dans la liste.
@@ -494,6 +504,9 @@ class SouscriptionCampagneFacturation(models.Model):
             return 'emise'
         # Hors du cycle (#405) : ni reste-à-faire, ni obstacle pour les autres.
         if periode.a_la_main:
+            # Données en retard pour tout le parc (#408) : pas un cas à traiter à la main.
+            if self.donnees_attendues and set(periode.raisons.split(',')) <= SANS_CONSO:
+                return 'a_tirer'
             return 'a_la_main'
         return 'emise' if periode.facture_id else 'a_facturer'
 
@@ -1062,6 +1075,50 @@ class SouscriptionCampagneFacturation(models.Model):
             'sticky': une_erreur,
         }
 
+    # --- Passage du matin (#408, PRD #403) : chaque jour, les données du mois
+    # révolu arrivent seules. Les raisons de la pile sont des champs calculés
+    # stockés : elles suivent d'elles-mêmes ce que les tirages écrivent. ---
+
+    @api.model
+    def _cron_passage_matin(self):
+        mois = self._default_mois()
+        campagne = self.search([('mois', '=', mois)], limit=1) or self.create({'mois': mois})
+        campagne._passer_matin()
+
+    def _compute_donnees_attendues(self):
+        Periode = self.env['souscription.periode']
+        for campagne in self:
+            communicantes = [('mois', '=', campagne.mois), ('statut_communication', '=', 'communicante')]
+            total = Periode.search_count(communicantes)
+            manquantes = Periode.search_count(communicantes + [('qualite', '=', 'incalculable')])
+            campagne.donnees_attendues = bool(total) and manquantes * 100 > total * self.env.company.seuil_incalculables
+
+    def action_rafraichir(self):
+        """Le passage du matin, tout de suite, en tâche de fond."""
+        self.env.ref('souscriptions_odoo.ir_cron_passage_matin')._trigger()
+
+    def _passer_matin(self):
+        """Sorties C15 d'abord (le périmètre du mois en dépend), puis les données
+        du mois, puis les prestations F15."""
+        self.ensure_one()
+        try:
+            # Une panne d'electricore annule tout le passage : sans les sorties, le
+            # périmètre serait faux ; un flux coupé en route remplirait la pile à moitié.
+            with self.env.cr.savepoint():
+                self._pull_sorties_c15_donnees()
+                # Jusqu'à l'émission seulement : ensuite le mesuré ne bouge plus que
+                # par une régularisation, qui le rafraîchit elle-même.
+                emises = self.env['souscription.periode'].search(
+                    [('mois', '=', self.mois), '|', ('facture_id', '!=', False), ('facture_legacy_ref', '!=', False)]
+                )
+                cibles = self._souscriptions_facturables() - emises.souscription_id
+                self.env['souscription.pull.meta.periodes.service'].pull(cibles, self.mois)
+                self._sync_f15_donnees()
+        except UserError as exc:
+            self.passage_erreur = f'{format_datetime(self.env, fields.Datetime.now())} : {exc}'
+            return
+        self.write({'passage_reussi_le': fields.Datetime.now(), 'passage_erreur': False})
+
     # Contrats traités par appel du cron, qui rappelle tant qu'il reste du travail
     # (~10 appels par exécution au moins, ADR 0035). Réglage de performance.
     _TAILLE_PAQUET = 50
@@ -1081,6 +1138,13 @@ class SouscriptionCampagneFacturation(models.Model):
         essai, les factures émises mais pas parties repartent en file d'envoi. Ce qui
         est déjà émis ou envoyé n'est jamais refait."""
         self.ensure_one()
+        if self.donnees_attendues:
+            raise UserError(
+                _(
+                    "Les données d'Enedis ne sont pas encore arrivées pour une bonne part des compteurs communicants. "
+                    'Attendre le prochain passage, ou « Rafraîchir maintenant ».'
+                )
+            )
         self._verifier_gate('facturer')
         self.env['souscription.periode'].search(
             [('echec_facturation', '!=', False), ('mois', '<=', self.mois)]

@@ -91,8 +91,23 @@
                             <field name="name" readonly="1"/>
                         </h1>
                     </div>
+                    <!-- Passage du matin (#408) : la panne se voit, avec la dernière réussite. -->
+                    <div class="alert alert-info" role="status" invisible="not donnees_attendues">
+                        Données pas encore arrivées : trop de compteurs communicants n'ont pas de consommation
+                        calculable pour ce mois. La pile attend et la facturation est refusée jusqu'au prochain passage.
+                    </div>
+                    <field name="donnees_attendues" invisible="1"/>
+                    <div class="alert alert-warning" role="alert" invisible="not passage_erreur">
+                        <field name="passage_erreur"/>
+                    </div>
                     <group>
                         <field name="mois"/>
+                        <label for="passage_reussi_le"/>
+                        <div class="o_row">
+                            <field name="passage_reussi_le"/>
+                            <button name="action_rafraichir" type="object" string="Rafraîchir maintenant"
+                                    class="btn-link" icon="fa-refresh"/>
+                        </div>
                     </group>
                     <notebook>
                         <page string="Étapes" name="etapes">

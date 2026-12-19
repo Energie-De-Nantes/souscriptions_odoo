@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- Passage du matin (#408) : les données du mois révolu arrivent seules.
+             À caler après l'ingestion nocturne d'electricore (heure réglable ici). -->
+        <record id="ir_cron_passage_matin" model="ir.cron">
+            <field name="name">Souscriptions : passage du matin (données du mois)</field>
+            <field name="model_id" ref="model_souscription_campagne_facturation"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_passage_matin()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">days</field>
+            <field name="active">True</field>
+        </record>
+    </data>
+</odoo>

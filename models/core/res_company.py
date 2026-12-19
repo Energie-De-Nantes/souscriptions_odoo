@@ -25,6 +25,13 @@ class ResCompany(models.Model):
 
     _inherit = 'res.company'
 
+    seuil_incalculables = fields.Float(
+        string='Seuil de données manquantes (%)',
+        default=5.0,
+        help='Au-delà de cette part de compteurs communicants sans consommation calculable, '
+        'le mois attend ses données : la pile ne se remplit pas et la facturation est refusée (#408).',
+    )
+
     journal_monnaie_locale_id = fields.Many2one(
         'account.journal',
         string='Journal monnaie locale',

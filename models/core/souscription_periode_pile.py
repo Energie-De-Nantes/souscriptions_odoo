@@ -174,7 +174,16 @@ class SouscriptionPeriodePile(models.Model):
         if self.lignes_a_la_main or not self.souscription_id:
             return []
         reglages = self.souscription_id._reglages_periode()
-        return [c for c in REGLAGES_DATES if self[c] != reglages[c] and self._compte_pour_la_facture(c)]
+        # Ce qu'Enedis donne au contrat n'est pas un réglage daté : la Période garde le sien.
+        enedis = {
+            'type_tarif_periode': self.souscription_id.enedis_formule,
+            'puissance_souscrite_periode': self.souscription_id.enedis_puissance,
+        }
+        return [
+            c
+            for c in REGLAGES_DATES
+            if self[c] != reglages[c] and self._compte_pour_la_facture(c) and not enedis.get(c)
+        ]
 
     def _suivre_contrat(self, avant, apres):
         """Le contrat est passé des réglages `avant` à `apres` : les Périodes non

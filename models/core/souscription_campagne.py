@@ -403,6 +403,8 @@ class SouscriptionCampagneFacturation(models.Model):
             # Une panne d'electricore annule tout le passage : sans les sorties, le
             # périmètre serait faux ; un flux coupé en route remplirait la pile à moitié.
             with self.env.cr.savepoint():
+                # L'état Enedis des contrats d'abord : les Périodes non émises suivent leur contrat.
+                self.env['souscription.souscription']._recopier_etat_enedis()
                 self._pull_sorties_c15_donnees()
                 # Jusqu'à l'émission seulement : ensuite le mesuré ne bouge plus que
                 # par une régularisation, qui le rafraîchit elle-même.

@@ -15,6 +15,7 @@ from . import (
     test_encaissement_une_clic,
     test_envoi_facture,
     test_estimation_provisions,
+    test_etat_enedis,
     test_facturation,
     test_facture_document,
     test_facture_pdf_reglages,

@@ -101,6 +101,13 @@ catégorie`) ; la *Facture* en est la **projection** (ADR 0014).
 _Éviter_ : méta-période (concept amont, côté electricore), mois ; « instantané fidèle » (la Période
 est un brouillon facturable, pas une copie figée d'electricore).
 
+**État Enedis recopié** :
+Ce qu'Enedis sait d'un contrat à RSC — puissance, formule fournisseur (Base ou HP/HC), date d'entrée,
+numéro de compteur — se **recopie** chaque matin et ne se saisit plus ; rien n'est comparé (#416). Une
+valeur qu'Enedis ne donne pas (formule d'un compteur non communicant, puissance au-delà de 36 kVA)
+reste saisie à la main. Chaque changement laisse une trace sur le contrat. La date de sortie a son
+propre tirage (sorties C15).
+
 **Pile « À la main »** :
 Les *Périodes* qui sortent du cas nominal, avec leur **raison** (contrat facturé à la main, aucune
 donnée Enedis, conso incalculable, PDL différent, lissé sans provision, mois en retard dont le contrat a

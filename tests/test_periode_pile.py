@@ -147,12 +147,12 @@ class TestPeriodePile(SouscriptionsTestCase):
         self._periode(qualite='incalculable')
         prete = self._periode(self.souscription_hphc, qualite='réelle', provision_hp_kwh=150.0, provision_hc_kwh=100.0)
         campagne = self.env['souscription.campagne.facturation'].create({'mois': date(2024, 1, 1)})
-        self.assertEqual(campagne._reste_a_faire('facturer') & souscriptions, self.souscription_hphc)
         self.assertEqual(campagne._souscriptions_a_facturer() & souscriptions, self.souscription_hphc)
         self.facturer(self.souscription_hphc)
         self.assertTrue(prete.facture_id)
-        self.assertFalse(campagne._reste_a_faire('facturer') & souscriptions)
-        self.assertIn(self.souscription_base, campagne._souscriptions_par_bucket()['a_la_main'])
+        self.assertFalse(campagne._souscriptions_a_facturer() & souscriptions)
+        _perimetre, _periodes, etats = campagne._periodes_par_etat()
+        self.assertIn(self.souscription_base, etats['a_la_main'].souscription_id)
 
     # --- Pull : une Période par contrat ---
 

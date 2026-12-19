@@ -495,55 +495,32 @@ Rôle métier qui conduit la facturation mensuelle depuis Odoo et **vérifie les
 facturation* est son tableau de bord — le pendant, côté facturation, du kanban de
 *raccordement* de l'*accueilliste*.
 
-**Campagne de facturation** :
+**Campagne de facturation** (à l'écran : **le mois**) :
 Le tableau de bord mensuel du·de la *Facturiste* (`souscription.campagne.facturation`), pendant
-du kanban de *raccordement*. **Un enregistrement par mois** : orchestre les étapes de la
-facturation du mois — pulls electricore (méta-périodes, prestations F15), vérifications,
-facturation — sous forme de **matrice à prérequis**, un **DAG d'étapes fixes**
-(pas une file linéaire : le sync F15 et le pull méta-périodes sont indépendants). Chaque étape
-affiche un **reste-à-faire dérivé** des données là où le signal existe (périodes tirées, factures
-émises) et une **porte de validation manuelle** là où il manque (vérifs) : la campagne ne
-porte **aucun** drapeau de vérification sur les *Périodes* ni les *Refacturations* — elle reste
-une fine couche d'orchestration au-dessus d'états **dérivés**. Draine un **statut de facturation
-par souscription** dérivé à **zéro champ** (à tirer → à facturer → émise, ou *à la main*). Porte des
-**notes** dont certaines, marquées « à reporter », renaissent en **prérequis (rappel doux, non
-bloquant)** de la campagne suivante à sa création — les validations manuelles et ces notes sont
-le seul état vraiment **persisté**, l'historique n'étant que la liste des campagnes passées. Le
-DAG est pensé pour être **rejouable par un automate** (facturation automatique suivant les mêmes
-étapes qu'un humain). L'ancien champ stocké « État de facturation » (`etat_facturation_id`,
-modèle `souscription.etat`) est supprimé (#180) : c'était un reliquat pré-Campagne, jamais
-transitionné par la logique métier — le statut dérivé ci-dessus est désormais le seul vocabulaire
-vivant.
+du kanban de *raccordement*. **Un enregistrement par mois**, pour un mois **strictement révolu**.
+Il se lit comme un **parcours** (#409) : *données reçues → prêtes / à la main → émises → envoyées →
+réglées*. Chaque *Période* du mois est dans exactement un de ces états, **dérivé** des Périodes et
+des factures (aucun drapeau de vérification) ; chaque compteur filtre la liste des Périodes juste
+en dessous, dans le même écran. Une ligne « Et maintenant ? » dit quoi faire ensuite.
 
-**« Facturer »** est une seule étape, derrière les deux vérifications et la porte « Mot du mois »
-(les mails partent avec) : elle crée, émet et met en envoi, contrat par contrat, jusqu'au mois de
-la campagne compris — un mois en retard est rattrapé, un mois d'avance attend le sien. Comme les
-clôtures, elle s'exécute en **tâche de fond** : le bouton **demande** (`en_cours`), un cron
-`ir.cron` travaille par paquets, un commit par contrat, sous l'identité du·de la *Facturiste* qui a
-cliqué (ADR 0035 amendé). Recliquer relance ce qui a échoué et renvoie ce qui n'est pas parti,
-jamais ce qui est fait. Le succès se lit dans le reste-à-faire dérivé. L'**échec** va à la *Pile
-« À la main »* ; le **récapitulatif** va au **journal de la Campagne** (chatter) — le toast/bus
-reste le retour immédiat, jamais la trace.
+Le travail vient de deux **tâches de fond** :
+- le **passage du matin** (#408) ouvre le mois révolu s'il manque et tire ses données (sorties C15,
+  méta-périodes jusqu'à l'émission, prestations F15) ; une panne d'electricore annule le passage
+  et se voit sur le mois ; au-delà d'un seuil de compteurs communicants incalculables, le mois
+  **attend ses données** et Facturer est refusé ;
+- **« Facturer le mois »** montre un récapitulatif (nombre, montant comparé au mois précédent,
+  pile, lettre du mois écrite ou non), puis crée, émet et met en envoi, contrat par contrat,
+  jusqu'au mois compris, sous l'identité de la personne qui a cliqué (ADR 0035). Recliquer relance
+  ce qui a échoué et renvoie ce qui n'est pas parti, jamais ce qui est fait. Les contrats sortis se
+  soldent à la fin du même passage. L'échec va à la *Pile « À la main »* ; le récapitulatif va au
+  **journal du mois** (chatter).
 
-**La campagne naît tirée** (ADR 0036, amende ADR 0025) : sa création — gardée par un invariant dur
-**« mois strictement révolu »** (`UserError` sinon) — **amorce seule les trois pulls** (sorties C15,
-méta-périodes, sync F15) en tâche de fond. La création reste instantanée et sans réseau ; elle déclenche un
-cron qui descend le catalogue en **une passe séquentielle** (au plus une tentative par étape), pose
-`demande` au succès, s'exécute sous l'identité du créateur (`with_user(create_uid)`), et **s'arrête net aux
-portes** — l'automate ne franchit jamais une vérif, ne crée/n'émet jamais de factures : *tirer de la donnée
-= machine ; juger et engager comptablement = humain*. Les boutons manuels restent pour re-tirer en cours de
-mois. Les erreurs par souscription (mapping, contrainte) vont au **chatter de la souscription fautive**,
-chemin manuel **comme** automate ; la fin de passe émet un récapitulatif bus (comptes, **durées par étape**,
-erreurs). Le catalogue des étapes (`ETAPES_CAMPAGNE`) est l'**interface complète du DAG** — chaque entrée
-déclare tout ce qu'est son étape (phase, dureté de porte, méthode d'amorçage, travail de fond,
-drill-down), le moteur est générique (zéro branche par étape). Les étapes se lisent en **quatre phases** :
-**Tirer / Vérifier / Facturer / Solder**.
-_Éviter_ : **cycle de facturation** pour l'instance (c'est la *récurrence* / le nom du menu, pas
-l'enregistrement mensuel) ; **pipeline linéaire** (les étapes forment un DAG) ; instrumenter les
-*Périodes* / *Refacturations* d'un drapeau « vérifiée » (la vérif est une porte à la maille
-campagne) ; confondre `en_cours` (une intention posée au clic) avec `fait` (un accompli dérivé des
-données, ADR 0035) ; croire que l'automate d'amorçage crée ou émet des factures (il ne fait que les
-**trois pulls**, s'arrête aux portes).
+Le mois porte aussi la **lettre du mois** et des **notes**, dont celles « à reporter » renaissent
+dans le mois suivant. Les prélèvements ne sont plus une étape du mois : une action sur les factures
+ouvertes, tous mois confondus (« Prélèvements à préparer »).
+_Éviter_ : **étape**, **porte**, **DAG** (retirés par #409 : la vérification vit dans la *Pile « À la
+main »*, au grain de la Période) ; **cycle de facturation** pour l'instance ; confondre
+`facturation_en_cours` (une intention posée au clic) avec un accompli (dérivé des données).
 
 **Périmètre de campagne** (souscriptions concernées par le mois M) :
 L'ensemble des *Souscriptions* qu'une *Campagne de facturation* du mois M doit traiter — base de

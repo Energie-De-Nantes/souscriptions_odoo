@@ -201,6 +201,12 @@ class SouscriptionPullMetaPeriodesService(models.AbstractModel):
                 creees.append(f'{souscription.name} ({meta.mois_annee})')
             return  # scope refresh : ne crée jamais (#235 AC6)
 
+        # Hors empreinte : le tableau se remplace à chaque tirage, tant que la
+        # Période n'est pas émise (electricore ADR-0060).
+        signalements = existante._vals_signalements(meta)
+        if not existante._est_facturee_emise() and existante.signalements != signalements['signalements']:
+            existante.write(signalements)
+
         if existante.source_hash and existante.source_hash == meta.source_hash:
             inchangees.append(f'{souscription.name} ({meta.mois_annee})')
             return

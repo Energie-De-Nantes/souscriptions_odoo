@@ -720,7 +720,14 @@ class SouscriptionPeriode(models.Model):
             'statut_communication': meta.statut_communication or False,
             'pdl_enedis': meta.pdl,
             'source_hash': meta.source_hash,
+            **self._vals_signalements(meta),
         }
+
+    @api.model
+    def _vals_signalements(self, meta):
+        """Signalements d'electricore sur ce contrat et ce mois (#416, electricore
+        ADR-0060) : des faits, sans gravité ; la pile décide quoi en faire."""
+        return {'signalements': [{'code': s.code, 'mesures': dict(s.mesures or {})} for s in meta.signalements or []]}
 
     def _rafraichir_depuis_meta(self, meta):
         """Rafraîchit une Période **déjà amorcée** depuis une nouvelle `meta`

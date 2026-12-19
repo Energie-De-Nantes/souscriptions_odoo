@@ -104,14 +104,18 @@ est un brouillon facturable, pas une copie figée d'electricore).
 **Pile « À la main »** :
 Les *Périodes* qui sortent du cas nominal, avec leur **raison** (contrat facturé à la main, aucune
 donnée Enedis, conso incalculable, PDL différent, lissé sans provision, mois en retard dont le contrat a
-changé depuis, échec de la facturation, **prestation Enedis à vérifier**)
+changé depuis, échec de la facturation, **prestation Enedis à vérifier**, **relevé manquant à une borne
+du mois** signalé par electricore)
 et quoi faire. Les raisons sont **recalculées**, jamais saisies. Une Période en sort quand la cause
 disparaît, ou quand quelqu'un la **signe** avec une explication ; une raison nouvelle l'y remet, et un
 réglage du contrat qui change ce qu'elle facture annule la signature. Un
 **échec de facturation** garde le message de l'erreur et s'efface à la relance suivante. Une
 **prestation Enedis** refacturée au-dessus d'un seuil réglable (3 € HT par défaut, montant de la
 ligne) retient la Période jusqu'à ce qu'une signature la marque vérifiée ; une prestation suivante y
-revient. Indemnités et gestes commerciaux ne s'arrêtent jamais. La **Période de clôture** y revient
+revient. Indemnités et gestes commerciaux ne s'arrêtent jamais. Les **signalements** d'electricore
+(faits sans gravité, portés par la méta-période, hors empreinte) sont recopiés à chaque tirage tant que
+la Période n'est pas émise : `borne_manquante` est une raison (contrats au réel seulement), tout autre
+code une alerte. La **Période de clôture** y revient
 même émise, pour ce qui demande quelqu'un : une clôture en échec, ou le **reste d'un chèque énergie à
 rembourser** une fois le contrat soldé (si le titulaire n'a plus de contrat facturé). On rembourse, puis
 on signe. Elle ne peut pas être

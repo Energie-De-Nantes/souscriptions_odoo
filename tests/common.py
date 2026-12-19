@@ -126,6 +126,7 @@ def periode_meta(**overrides):
         qualite='réelle',
         statut_communication='communicante',
         releves_utilises=[],
+        signalements=[],
         source_hash='hash-abc123',
     )
     base.update(overrides)

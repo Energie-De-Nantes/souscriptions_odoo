@@ -23,6 +23,11 @@ RAISONS = {
         'Aucune donnée Enedis',
         "Attendre les relevés, ou vérifier la RSC et la date d'entrée du contrat. À défaut, saisir une estimation.",
     ),
+    'borne': (
+        'Relevé manquant à une borne du mois',
+        "Enedis n'a pas transmis de relevé à une borne du mois. Attendre le relevé, ou saisir une estimation "
+        "de l'énergie.",
+    ),
     'incalculable': (
         'Consommation incalculable',
         "Un index manque au début ou à la fin du mois. Attendre le relevé, ou saisir une estimation de l'énergie.",
@@ -51,8 +56,11 @@ RAISONS = {
         'du contrat ». Si le changement est postérieur à ce mois, signer : il se facture avec ses anciens réglages.',
     ),
 }
-# Deux façons de dire « pas de consommation » : signer l'une vaut pour l'autre.
-SANS_CONSO = {'absente', 'incalculable'}
+# Façons de dire « pas de consommation » : signer l'une vaut pour les autres.
+SANS_CONSO = {'absente', 'incalculable', 'borne'}
+
+# Codes de signalement electricore rangés en raison (#416) ; tout autre code est une alerte.
+SIGNALEMENTS_RAISONS = {'borne_manquante': 'borne'}
 
 # Réglages qui peuvent changer en cours de contrat, sans que le contrat dise à
 # partir de quand : un mois déjà passé ne les reprend pas sans un humain (#416).
@@ -77,6 +85,7 @@ class SouscriptionPeriodePile(models.Model):
     partner_id = fields.Many2one(related='souscription_id.partner_id', string='Souscripteur·rice')
     qualite = fields.Selection(selection_add=[('absente', 'Aucune donnée')])
     pdl_enedis = fields.Char(string='PDL chez Enedis', readonly=True)
+    signalements = fields.Json(string='Signalements electricore', readonly=True, copy=False)
 
     lignes_a_la_main = fields.Boolean(
         string='Écrire les lignes à la main',
@@ -242,6 +251,8 @@ class SouscriptionPeriodePile(models.Model):
             'lignes': self.lignes_a_la_main,
             'absente': self.qualite == 'absente',
             # Un lissé se facture sur sa provision : sa conso du mois n'y change rien.
+            # Le relevé manquant rend l'énergie incalculable : même règle.
+            'borne': au_reel and any(s.get('code') == 'borne_manquante' for s in self.signalements or []),
             'incalculable': self.qualite == 'incalculable' and au_reel,
             'pdl': self.pdl_enedis and self.pdl_enedis != souscription.pdl,
             # Sur les cadrans facturés : une provision Base ne couvre pas un tarif HP/HC.
@@ -287,6 +298,28 @@ class SouscriptionPeriodePile(models.Model):
         )
         return sum(cheques.mapped('solde'))
 
+    def _detail_bornes(self):
+        """Bornes sans relevé et dernier relevé reçu pour ce contrat, tels que mesurés
+        par electricore (mesures de `borne_manquante`, contrat 3.11.1)."""
+        self.ensure_one()
+
+        def jour(valeur):
+            return fields.Date.to_date(valeur).strftime('%d/%m/%Y')
+
+        details = []
+        for signalement in self.signalements or []:
+            if signalement.get('code') != 'borne_manquante':
+                continue
+            mesures = signalement.get('mesures') or {}
+            bornes = mesures.get('dates_bornes') or []
+            if bornes:
+                details.append(f'borne du {", ".join(jour(b) for b in bornes)}')
+            dernier = mesures.get('dernier_releve_contrat')
+            details.append(
+                f'dernier relevé reçu le {jour(dernier)}' if dernier else 'aucun relevé reçu pour ce contrat'
+            )
+        return f' ({" ; ".join(details)})' if details else ''
+
     def _prestations_a_verifier(self):
         """Prestations Enedis en file pour ce contrat, au-dessus du seuil, que
         personne n'a encore regardées. Le seuil porte sur le montant de la ligne."""
@@ -305,6 +338,7 @@ class SouscriptionPeriodePile(models.Model):
     # société, solde des chèques, autres contrats du titulaire) : le passage du
     # matin les recalcule chaque jour, et la validation d'un chèque tout de suite.
     @api.depends(
+        'signalements',
         'echec_facturation',
         'qualite',
         'pdl_enedis',
@@ -348,6 +382,7 @@ class SouscriptionPeriodePile(models.Model):
             periode.a_la_main_depuis = (periode.a_la_main_depuis or fields.Datetime.now()) if restantes else False
 
     @api.depends(
+        'signalements',
         'raisons',
         'echec_facturation',
         'souscription_id.motif_facturation_manuelle',
@@ -363,12 +398,14 @@ class SouscriptionPeriodePile(models.Model):
                 f'{r.libelle} {r.prix * r.quantite:.2f} €' for r in periode._prestations_a_verifier()
             )
             consignes['prestation'] += f' ({prestations})'
+            consignes['borne'] += periode._detail_bornes()
             if 'cloture' in (periode.raisons or ''):
                 consignes['cloture'] += f' Reste : {periode._cheque_a_rembourser():.2f} €.'
             lignes = [consignes[code] for code in (periode.raisons or '').split(',') if code]
             periode.consigne = '\n'.join(lignes)
 
     @api.depends(
+        'signalements',
         'qualite',
         'has_changement',
         'puissance_moyenne_kva',
@@ -390,6 +427,8 @@ class SouscriptionPeriodePile(models.Model):
                 alertes.append(f'puissance {periode.puissance_moyenne_kva:g} kVA chez Enedis')
             if periode.reglages_repris:
                 alertes.append(f'contrat changé après la création du mois : {periode.reglages_repris}')
+            inconnus = {s.get('code') for s in periode.signalements or []} - set(SIGNALEMENTS_RAISONS)
+            alertes += [f'signalement electricore : {code}' for code in sorted(inconnus)]
             periode.alertes = ', '.join(alertes)
 
     def action_verifier(self):

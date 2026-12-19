@@ -15,6 +15,7 @@ class ResConfigSettings(models.TransientModel):
     _inherit = 'res.config.settings'
 
     seuil_incalculables = fields.Float(related='company_id.seuil_incalculables', readonly=False)
+    jour_commande_m023 = fields.Integer(related='company_id.jour_commande_m023', readonly=False)
 
     journal_monnaie_locale_id = fields.Many2one(
         'account.journal',

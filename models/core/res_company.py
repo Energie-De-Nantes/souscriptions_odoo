@@ -25,6 +25,11 @@ class ResCompany(models.Model):
 
     _inherit = 'res.company'
 
+    jour_commande_m023 = fields.Integer(
+        string='Jour de commande des relevés (M023)',
+        default=3,
+        help='À partir de ce jour du mois suivant, les relevés du mois se commandent sur SGE (#409).',
+    )
     seuil_incalculables = fields.Float(
         string='Seuil de données manquantes (%)',
         default=5.0,

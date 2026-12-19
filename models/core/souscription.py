@@ -581,7 +581,10 @@ class Souscription(models.Model):
             nouvellement_resolues._avancer_demande_valide_sge()
 
         # Corriger le contrat suffit (#416) : ses Périodes non facturées suivent.
+        # Pas une recopie d'Enedis : elle dit l'état d'aujourd'hui, pas celui du mois.
         for sous, avant in reglages_avant.items():
+            if self.env.context.get('recopie_enedis'):
+                break
             apres = sous._reglages_periode()
             if apres != avant:
                 sous.periode_ids._suivre_contrat(avant, apres)

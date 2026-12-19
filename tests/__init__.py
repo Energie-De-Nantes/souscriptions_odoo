@@ -58,6 +58,7 @@ from . import (
     test_rsc_service,
     test_security,
     test_sepa_mandat,
+    test_signalements,
     test_souscription,
     test_souscription_etat,
     test_souscription_form,

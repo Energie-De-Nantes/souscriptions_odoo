@@ -9,7 +9,7 @@ from .souscription_periode import PROVISIONS
 RAISONS = {
     'echec': (
         'Échec de la facturation',
-        'Corriger la cause, puis relancer « Facturer » depuis la campagne.',
+        'Corriger la cause, puis relancer « Facturer le mois ».',
     ),
     'manuel': (
         'Contrat facturé à la main',
@@ -34,6 +34,16 @@ RAISONS = {
     'provision': (
         'Lissé sans provision',
         'Saisir la provision sur le contrat : cette période la reprend.',
+    ),
+    'prestation': (
+        'Prestation Enedis à vérifier',
+        'Vérifier la prestation (motif, montant), puis signer. Si elle ne doit pas partir ce mois-ci, '
+        'la mettre en attente dans les prestations à refacturer.',
+    ),
+    'cloture': (
+        'Clôture : chèque énergie à rembourser',
+        "Le contrat est soldé et son titulaire n'a plus de contrat facturé : lui rembourser le reste de son "
+        'chèque énergie (paiement sortant lettré avec le chèque), puis signer.',
     ),
     'reglages': (
         'Réglages différents du contrat',
@@ -218,7 +228,12 @@ class SouscriptionPeriodePile(models.Model):
         """Codes des raisons actives, dans l'ordre de ``RAISONS``."""
         self.ensure_one()
         if self._est_facturee_emise():
-            return []
+            # Seule la Période de clôture revient après émission : la clôture se
+            # traite au même endroit que le reste (#409).
+            if not self._est_periode_cloture():
+                return []
+            actives = {'echec': self.echec_facturation, 'cloture': self._cheque_a_rembourser()}
+            return [code for code in RAISONS if actives.get(code)]
         souscription = self.souscription_id
         au_reel = self._a_tamponner()
         actives = {
@@ -235,10 +250,60 @@ class SouscriptionPeriodePile(models.Model):
                 self[f'provision_{cadran}_kwh']
                 for cadran, _libelle in self.env['grille.prix']._CADRANS_FACTURES.get(self.type_tarif_periode, ())
             ),
+            'prestation': bool(self._prestations_a_verifier()),
             'reglages': self._ecarts_contrat(),
         }
-        return [code for code in RAISONS if actives[code]]
+        return [code for code in RAISONS if actives.get(code)]
 
+    def _recalculer_raisons(self):
+        """Force le recalcul des raisons, quand ce qui les change ne le déclenche pas."""
+        for nom in ('raisons', 'raison', 'a_la_main', 'a_la_main_depuis'):
+            self.env.add_to_compute(self._fields[nom], self)
+        self.flush_recordset(['raisons', 'raison', 'a_la_main', 'a_la_main_depuis'])
+
+    @api.model
+    def _periodes_cloture(self, souscriptions):
+        return self.browse([s._periode_cloture().id for s in souscriptions if s._periode_cloture()])
+
+    def _cheque_a_rembourser(self):
+        """Reste des chèques énergie validés du titulaire, une fois son contrat
+        soldé et s'il n'en a plus aucun autre facturé ; 0 sinon."""
+        self.ensure_one()
+        souscription = self.souscription_id
+        if souscription.etat != 'resiliee':
+            return 0.0
+        autres = self.env['souscription.souscription'].search_count(
+            [
+                ('partner_id', '=', souscription.partner_id.id),
+                ('id', '!=', souscription.id),
+                # Un contrat qui attend sa RSC (déménagement) prendra le chèque.
+                ('etat', 'in', ('en_instance', 'en_service', 'en_attente_cloture')),
+            ]
+        )
+        if autres:
+            return 0.0
+        cheques = self.env['souscription.cheque_energie'].search(
+            [('partner_id', '=', souscription.partner_id.id), ('state', '=', 'valide')]
+        )
+        return sum(cheques.mapped('solde'))
+
+    def _prestations_a_verifier(self):
+        """Prestations Enedis en file pour ce contrat, au-dessus du seuil, que
+        personne n'a encore regardées. Le seuil porte sur le montant de la ligne."""
+        self.ensure_one()
+        seuil = self.env.company.seuil_prestations
+        return self.souscription_id.refacturation_ids.filtered(
+            lambda r: (
+                r.etat == 'a_refacturer'
+                and r.nature == 'prestation'
+                and not r.verifiee
+                and abs(r.prix * r.quantite) > seuil
+            )
+        )
+
+    # Certaines raisons lisent ce qui ne déclenche pas ce calcul (seuils de la
+    # société, solde des chèques, autres contrats du titulaire) : le passage du
+    # matin les recalcule chaque jour, et la validation d'un chèque tout de suite.
     @api.depends(
         'echec_facturation',
         'qualite',
@@ -263,6 +328,14 @@ class SouscriptionPeriodePile(models.Model):
         'souscription_id.tarif_solidaire',
         'souscription_id.regime_prix',
         'souscription_id.coeff_pro',
+        'souscription_id.refacturation_ids.etat',
+        'souscription_id.refacturation_ids.nature',
+        'souscription_id.refacturation_ids.prix',
+        'souscription_id.refacturation_ids.quantite',
+        'souscription_id.refacturation_ids.verifiee',
+        # La clôture soldée (émission de la régul) : le reste du chèque se lit alors.
+        'souscription_id.etat',
+        'regularisation_id',
     )
     def _compute_raisons(self):
         for periode in self:
@@ -274,13 +347,24 @@ class SouscriptionPeriodePile(models.Model):
             periode.a_la_main = bool(restantes)
             periode.a_la_main_depuis = (periode.a_la_main_depuis or fields.Datetime.now()) if restantes else False
 
-    @api.depends('raisons', 'echec_facturation', 'souscription_id.motif_facturation_manuelle')
+    @api.depends(
+        'raisons',
+        'echec_facturation',
+        'souscription_id.motif_facturation_manuelle',
+        'souscription_id.refacturation_ids.verifiee',
+    )
     def _compute_consigne(self):
         for periode in self:
             consignes = {code: ' : '.join(raison) for code, raison in RAISONS.items()}
             consignes['manuel'] = f'Contrat facturé à la main : {periode.souscription_id.motif_facturation_manuelle}'
             consignes['echec'] = f'{periode.echec_facturation}\n{RAISONS["echec"][1]}'
             consignes['reglages'] += f' ({periode._libelles_reglages(periode._ecarts_contrat())})'
+            prestations = ', '.join(
+                f'{r.libelle} {r.prix * r.quantite:.2f} €' for r in periode._prestations_a_verifier()
+            )
+            consignes['prestation'] += f' ({prestations})'
+            if 'cloture' in (periode.raisons or ''):
+                consignes['cloture'] += f' Reste : {periode._cheque_a_rembourser():.2f} €.'
             lignes = [consignes[code] for code in (periode.raisons or '').split(',') if code]
             periode.consigne = '\n'.join(lignes)
 
@@ -322,6 +406,10 @@ class SouscriptionPeriodePile(models.Model):
                 raisons |= SANS_CONSO
             # Un échec s'efface, il ne se signe pas d'avance : le suivant doit revenir ici.
             raisons.discard('echec')
+            # Même chose pour les prestations : on vérifie celles-ci, pas les prochaines.
+            raisons.discard('prestation')
+            montrees = 'prestation' in periode.raisons.split(',')
+            prestations = periode._prestations_a_verifier() if montrees else self.env['souscription.refacturation']
             libelles = ', '.join(RAISONS[code][0] for code in periode.raisons.split(','))
             periode.write(
                 {
@@ -339,6 +427,7 @@ class SouscriptionPeriodePile(models.Model):
                     note=note,
                 )
             )
+            prestations.verifiee = True
 
     def _verifier_facturable(self):
         """Garde unique : aucun chemin ne facture une Période de la pile, ni deux
@@ -392,7 +481,12 @@ class SouscriptionPeriodePile(models.Model):
                 lignes = periode._composer_lignes(grille)
             except UserError:
                 lignes = []  # pas de prix ou pas de puissance : rien à prévoir encore
+            # Elles partent avec la première facture du contrat, pas avec chaque mois en retard.
+            ouvertes = periode.souscription_id.periode_ids.filtered(lambda p: not p._est_facturee_emise())
+            premiere = periode == ouvertes.sorted('date_debut')[:1]
             en_file = periode.souscription_id.refacturation_ids.filtered(lambda r: r.etat == 'a_refacturer')
+            if not premiere:
+                en_file = en_file.browse()
             periode.montant_prevu = sum(
                 vals['quantity'] * vals['price_unit'] for _cmd, _id, vals in lignes if vals.get('product_id')
             ) + sum(r.prix * r.quantite for r in en_file)

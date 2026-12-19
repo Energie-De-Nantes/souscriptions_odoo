@@ -176,6 +176,7 @@ class TestSyncPrestations(SouscriptionsTestCase):
         n'est jamais réécrite, facture posée ou non."""
         self._sync([_ligne(reference='ref-gelee', prix_unitaire=30.37)])
         presta = self._prestas('ref-gelee')
+        presta.verifiee = True  # au-dessus du seuil : vérifiée avant de partir (#409)
         _periode, facture = self.create_test_invoice(self.souscription_base)
         presta.facture_id = facture
 

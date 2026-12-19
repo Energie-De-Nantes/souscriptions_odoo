@@ -4,8 +4,8 @@
 
 Une fois les factures envoyées, il reste à recevoir l'argent. Chaque contrat dit
 comment son ou sa titulaire paie : prélèvement, monnaie locale, espèces, virement
-ou chèque. Une vue unique montre tout ce qui reste à encaisser, un bouton d'étape
-prépare les prélèvements du mois, et le chèque énergie — l'aide de l'État — a son
+ou chèque. Une vue unique montre tout ce qui reste à encaisser, un menu
+prépare les prélèvements, et le chèque énergie — l'aide de l'État — a son
 registre à lui, du courrier reçu jusqu'au paiement des factures.
 
 ## Le geste au quotidien
@@ -19,12 +19,11 @@ mode — voir [mails](mails.md).
 
 ![Le paiement dans Odoo](diagrammes/paiement-odoo.png)
 
-### Les prélèvements : un bouton dans la campagne
+### Les prélèvements : un menu, tous mois confondus
 
-Sur la fiche Campagne, phase « Solder », l'étape **Préparer les prélèvements**
-ouvre la liste de toutes les factures en mode prélèvement qui restent dues — y
-compris les rattrapages des mois précédents, pas seulement le mois de la
-campagne. De là, le·la facturiste lance le fichier de prélèvement en masse avec
+Le menu **Souscriptions → Prélèvements à préparer** ouvre la liste de toutes les
+factures en mode prélèvement qui restent dues — y compris les rattrapages des
+mois précédents. De là, le·la facturiste lance le fichier de prélèvement en masse avec
 l'outillage comptable standard. Le module prépare la liste ; il ne crée ni
 paiement ni fichier lui-même. Le mandat de prélèvement, lui, naît actif dès
 l'acceptation du raccordement (voir [raccordement](raccordement.md)).
@@ -97,7 +96,7 @@ paiement naît au moment du clic — jamais avant, jamais à l'émission de la
 facture. Créer ce paiement, c'est affirmer « encaissé » : il n'y a pas de retour
 en arrière par simple dé-clic, une erreur se corrige en annulant le paiement.
 
-**Préparer n'est pas prélever.** L'étape de campagne rassemble les factures dues
+**Préparer n'est pas prélever.** Le menu rassemble les factures dues
 en mode prélèvement, rattrapages compris. L'exécution (fichier de prélèvement,
 envoi à la banque) reste le travail de l'outillage comptable standard, jamais
 celui du module.
@@ -144,9 +143,8 @@ ne détricote un paiement déjà imputé.
   `action_valider` crée l'`account.payment` tiers-payeur, `imputer()` fait le
   FIFO ; le solde est une projection du lettrage natif, jamais recalculé à la
   main),
-  [`models/core/souscription_campagne.py`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/models/core/souscription_campagne.py)
-  (`action_preparer_prelevements`, étape `preparer_prelevements` de la phase
-  Solder),
+  [`views/core/souscription_campagne_views.xml`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/views/core/souscription_campagne_views.xml)
+  (action `action_prelevements_a_preparer`),
   [`models/core/souscription_sepa_mandat.py`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/models/core/souscription_sepa_mandat.py)
   (mandat créé actif à l'acceptation du raccordement).
 - **Vues** :

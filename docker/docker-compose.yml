@@ -37,9 +37,9 @@ services:
     volumes:
       - odoo20-web-data:/var/lib/odoo
       - ../:/mnt/extra-addons/souscriptions_odoo:rw
-    # max-cron-threads=2 (pas 0) : le module dépend des crons (amorçage campagne,
-    # vidanges — ADR 0035/0036), et 2 threads (défaut Odoo) évitent qu'un amorçage
-    # long ne bloque les autres jobs. Aucun mail ne peut sortir pour autant : zéro
+    # max-cron-threads=2 (pas 0) : le module dépend des crons (passage du matin,
+    # facturation du mois — ADR 0035/0036), et 2 threads (défaut Odoo) évitent qu'un
+    # passage long ne bloque les autres jobs. Aucun mail ne peut sortir pour autant : zéro
     # ir.mail_server (garde-fou dev.sh) ni SMTP joignable.
     command: >
       odoo

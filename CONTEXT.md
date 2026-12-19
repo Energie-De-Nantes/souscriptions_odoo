@@ -104,11 +104,17 @@ est un brouillon facturable, pas une copie figée d'electricore).
 **Pile « À la main »** :
 Les *Périodes* qui sortent du cas nominal, avec leur **raison** (contrat facturé à la main, aucune
 donnée Enedis, conso incalculable, PDL différent, lissé sans provision, mois en retard dont le contrat a
-changé depuis, échec de la facturation)
+changé depuis, échec de la facturation, **prestation Enedis à vérifier**)
 et quoi faire. Les raisons sont **recalculées**, jamais saisies. Une Période en sort quand la cause
 disparaît, ou quand quelqu'un la **signe** avec une explication ; une raison nouvelle l'y remet, et un
 réglage du contrat qui change ce qu'elle facture annule la signature. Un
-**échec de facturation** garde le message de l'erreur et s'efface à la relance suivante. Elle ne peut pas être
+**échec de facturation** garde le message de l'erreur et s'efface à la relance suivante. Une
+**prestation Enedis** refacturée au-dessus d'un seuil réglable (3 € HT par défaut, montant de la
+ligne) retient la Période jusqu'à ce qu'une signature la marque vérifiée ; une prestation suivante y
+revient. Indemnités et gestes commerciaux ne s'arrêtent jamais. La **Période de clôture** y revient
+même émise, pour ce qui demande quelqu'un : une clôture en échec, ou le **reste d'un chèque énergie à
+rembourser** une fois le contrat soldé (si le titulaire n'a plus de contrat facturé). On rembourse, puis
+on signe. Elle ne peut pas être
 facturée et **ne retient pas** les autres. Chaque contrat du périmètre a sa Période du mois, même
 sans donnée Enedis (qualité *Aucune donnée*).
 On y corrige les quantités (énergie, jours, puissance : les prix restent calculés), ou on écrit
@@ -545,9 +551,9 @@ de mail, lui, vit en git et ne porte que le **squelette transactionnel** — bon
 de facture, instruction de paiement, signature — qu'un édit éditorial ne doit **jamais** pouvoir
 casser. La *Facture* **tire** la lettre via son propre mois (`periode_id.mois` → campagne du mois,
 `UNIQUE(mois)` rend la résolution non ambiguë) ; la campagne ne la pousse pas — le corps est rendu
-une fois **par facture**, avec le montant et le client que seule la facture connaît. Une **porte**
-manuelle ferme la fenêtre éditoriale avant l'envoi : valider avec une lettre **vide** est
-légitime (« rien à dire ce mois-ci ») — la porte valide une **décision**, pas une écriture.
+une fois **par facture**, avec le montant et le client que seule la facture connaît. Le
+récapitulatif de « Facturer le mois » dit si elle est écrite et prévient quand elle est vide,
+sans bloquer : « rien à dire ce mois-ci » est légitime (#409 retire l'ancienne porte).
 _Éviter_ : « mot du mois » / « encart » / « blurb » (ce n'est pas un bloc inséré dans un texte
 permanent — c'est **tout** l'éditorial, evergreen compris, sinon changer un horaire de permanence
 redemande un dev) ; « newsletter » au sens `mass_mailing` (elle ne part jamais seule, elle

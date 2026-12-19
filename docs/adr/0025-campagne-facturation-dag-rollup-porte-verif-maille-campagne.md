@@ -129,8 +129,9 @@ Seules les exceptions se signent : il n'y a pas de drapeau « vérifiée » à c
 
 ## Amendement (#409) — plus de DAG : le mois est un parcours
 
-La matrice à prérequis disparaît. Les portes de vérification étaient déjà descendues au grain de la
-Période (#405) ; le mot du mois n'est plus une porte, le récapitulatif de « Facturer le mois » dit
+La matrice à prérequis disparaît. La porte « Vérif périodes » était déjà descendue au grain de la
+Période (#405) ; « Vérif refacturations » la rejoint : une prestation Enedis au-dessus d'un seuil
+réglable retient sa Période dans la pile jusqu'à vérification, le reste part seul ; le mot du mois n'est plus une porte, le récapitulatif de « Facturer le mois » dit
 seulement s'il est écrit. Le mois n'affiche plus des étapes mais l'état dérivé de chacune de ses
 Périodes (données attendues, prête, à la main, émise, envoyée, réglée). Ce qui reste de cet ADR :
 un enregistrement par mois, aucun drapeau de vérification sur les Périodes ni les Refacturations,

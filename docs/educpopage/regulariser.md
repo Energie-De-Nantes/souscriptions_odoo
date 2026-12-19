@@ -65,11 +65,13 @@ Campagne de facturation, sans saisie manuelle :
    d'elle-même au passage suivant.
 3. La **dernière mensuelle se facture au réel**, même pour un contrat lissé : jours exacts,
    énergie exacte, relevés justificatifs — comme n'importe quelle mensuelle.
-4. En fin de campagne, l'étape **« Régulariser les clôtures »** (fiche Campagne, phase
-   Solder) émet d'un coup la régularisation de solde de chaque contrat en attente de clôture
+4. À la fin de « Facturer le mois », le même passage émet d'un coup la régularisation de solde de chaque contrat en attente de clôture
    dont la dernière mensuelle est facturée. C'est une régularisation **ordinaire** — mêmes
    candidats, même calcul, mêmes prix historiques — mais son émission **ferme le livre** : le
    contrat passe à l'état **« résiliée »**, définitivement.
+   Le chèque énergie de l'usager·ère s'impute sur cette facture de clôture. S'il en reste, ou
+   si une clôture échoue, la période de clôture revient dans la pile « À la main » : rembourser
+   le reste (paiement sortant lettré avec le chèque), puis signer.
 
 Un contrat dont la clôture n'est pas encore prête (dernière mensuelle pas émise, rien à solder
 pour le moment) est simplement ignoré ce mois-ci et retenté au suivant — ni erreur, ni alarme.
@@ -152,7 +154,8 @@ Modèles et points d'entrée :
   — `action_regulariser()` derrière le bouton stat, `_regularisation_brouillon()` (jamais
   deux brouillons simultanés), état dérivé `en_attente_cloture`.
 - [`models/core/souscription_campagne.py`](https://github.com/Energie-De-Nantes/souscriptions_odoo/blob/main/models/core/souscription_campagne.py)
-  — étapes `pull_sorties_c15` et `regulariser_clotures` (skip-and-report par souscription).
+  — passage du matin (`_passer_matin`, sorties C15) et fin de facturation (`_passer_clotures`,
+  skip-and-report par souscription).
 
 ADRs de référence :
 

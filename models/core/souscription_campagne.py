@@ -564,7 +564,7 @@ class SouscriptionCampagneFacturation(models.Model):
             .search(
                 [
                     ('periode_id.mois', '<=', self.mois),
-                    ('move_type', '=', 'out_invoice'),
+                    ('move_type', 'in', ('out_invoice', 'out_refund')),
                     ('state', '=', 'posted'),
                     ('is_move_sent', '=', False),
                     ('origine_legacy', '=', False),
@@ -585,7 +585,7 @@ class SouscriptionCampagneFacturation(models.Model):
             campagne.nb_a_envoyer = len(campagne._factures_a_envoyer())
             factures = campagne._factures_du_mois()
             campagne.nb_factures_emises = len(factures)
-            campagne.total_emis_ttc = sum(factures.mapped('amount_total'))
+            campagne.total_emis_ttc = sum(factures.mapped('amount_total_signed'))  # un avoir (#419) se déduit
 
     # --- Drill-down des tuiles du bandeau (#301) : chaque tuile ouvre la
     # liste filtrée exacte qu'elle affiche — un helper générique par nature de
@@ -649,6 +649,7 @@ class SouscriptionCampagneFacturation(models.Model):
 
     _DOMAINE_FACTURES_PRELEVEMENT_DUES = [
         ('is_facture_energie', '=', True),
+        ('move_type', '=', 'out_invoice'),  # un avoir ne se prélève pas (#419)
         ('state', '=', 'posted'),
         ('amount_residual', '>', 0),
         ('mode_paiement', '=', 'prelevement'),

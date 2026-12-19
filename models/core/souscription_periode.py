@@ -257,8 +257,9 @@ class SouscriptionPeriode(models.Model):
     def _compute_facture_id(self):
         for periode in self:
             # La première créée : une copie (avoir + facture corrigée, geste natif)
-            # garde le lien sans prendre la place de la facture de la période.
-            factures = periode.move_ids.filtered(lambda m: m.move_type == 'out_invoice')
+            # garde le lien sans prendre la place de la facture de la période. Un
+            # mois au total négatif sort en avoir (#419), qui est alors LA facture.
+            factures = periode.move_ids.filtered(lambda m: m.move_type in ('out_invoice', 'out_refund'))
             periode.facture_id = factures.sorted('id')[:1]
 
     # Unicité `(souscription, mois)` (ADR 0020 §2, amendé par ADR 0030 décision

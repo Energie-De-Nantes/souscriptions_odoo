@@ -35,6 +35,11 @@ RAISONS = {
         'Lissé sans provision',
         'Saisir la provision sur le contrat : cette période la reprend.',
     ),
+    'prestation': (
+        'Prestation Enedis à vérifier',
+        'Vérifier la prestation (motif, montant), puis signer. Si elle ne doit pas partir ce mois-ci, '
+        'la mettre en attente dans les prestations à refacturer.',
+    ),
     'reglages': (
         'Réglages différents du contrat',
         'Le contrat a changé alors que ce mois était déjà passé. Si le contrat était faux, « Reprendre les réglages '
@@ -235,10 +240,27 @@ class SouscriptionPeriodePile(models.Model):
                 self[f'provision_{cadran}_kwh']
                 for cadran, _libelle in self.env['grille.prix']._CADRANS_FACTURES.get(self.type_tarif_periode, ())
             ),
+            'prestation': bool(self._prestations_a_verifier()),
             'reglages': self._ecarts_contrat(),
         }
         return [code for code in RAISONS if actives[code]]
 
+    def _prestations_a_verifier(self):
+        """Prestations Enedis en file pour ce contrat, au-dessus du seuil, que
+        personne n'a encore regardées. Le seuil porte sur le montant de la ligne."""
+        self.ensure_one()
+        seuil = self.env.company.seuil_prestations
+        return self.souscription_id.refacturation_ids.filtered(
+            lambda r: (
+                r.etat == 'a_refacturer'
+                and r.nature == 'prestation'
+                and not r.verifiee
+                and abs(r.prix * r.quantite) > seuil
+            )
+        )
+
+    # ponytail: changer le seuil ne recalcule pas les raisons déjà stockées ; elles
+    # suivent au prochain tirage. Recalcul explicite si on le change souvent.
     @api.depends(
         'echec_facturation',
         'qualite',
@@ -263,6 +285,11 @@ class SouscriptionPeriodePile(models.Model):
         'souscription_id.tarif_solidaire',
         'souscription_id.regime_prix',
         'souscription_id.coeff_pro',
+        'souscription_id.refacturation_ids.etat',
+        'souscription_id.refacturation_ids.nature',
+        'souscription_id.refacturation_ids.prix',
+        'souscription_id.refacturation_ids.quantite',
+        'souscription_id.refacturation_ids.verifiee',
     )
     def _compute_raisons(self):
         for periode in self:
@@ -274,13 +301,22 @@ class SouscriptionPeriodePile(models.Model):
             periode.a_la_main = bool(restantes)
             periode.a_la_main_depuis = (periode.a_la_main_depuis or fields.Datetime.now()) if restantes else False
 
-    @api.depends('raisons', 'echec_facturation', 'souscription_id.motif_facturation_manuelle')
+    @api.depends(
+        'raisons',
+        'echec_facturation',
+        'souscription_id.motif_facturation_manuelle',
+        'souscription_id.refacturation_ids.verifiee',
+    )
     def _compute_consigne(self):
         for periode in self:
             consignes = {code: ' : '.join(raison) for code, raison in RAISONS.items()}
             consignes['manuel'] = f'Contrat facturé à la main : {periode.souscription_id.motif_facturation_manuelle}'
             consignes['echec'] = f'{periode.echec_facturation}\n{RAISONS["echec"][1]}'
             consignes['reglages'] += f' ({periode._libelles_reglages(periode._ecarts_contrat())})'
+            prestations = ', '.join(
+                f'{r.libelle} {r.prix * r.quantite:.2f} €' for r in periode._prestations_a_verifier()
+            )
+            consignes['prestation'] += f' ({prestations})'
             lignes = [consignes[code] for code in (periode.raisons or '').split(',') if code]
             periode.consigne = '\n'.join(lignes)
 
@@ -322,6 +358,9 @@ class SouscriptionPeriodePile(models.Model):
                 raisons |= SANS_CONSO
             # Un échec s'efface, il ne se signe pas d'avance : le suivant doit revenir ici.
             raisons.discard('echec')
+            # Même chose pour les prestations : on vérifie celles-ci, pas les prochaines.
+            raisons.discard('prestation')
+            prestations = periode._prestations_a_verifier()
             libelles = ', '.join(RAISONS[code][0] for code in periode.raisons.split(','))
             periode.write(
                 {
@@ -339,6 +378,7 @@ class SouscriptionPeriodePile(models.Model):
                     note=note,
                 )
             )
+            prestations.verifiee = True
 
     def _verifier_facturable(self):
         """Garde unique : aucun chemin ne facture une Période de la pile, ni deux

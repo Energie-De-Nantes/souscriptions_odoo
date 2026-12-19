@@ -26,6 +26,8 @@ class TestRefacturation(SouscriptionsTestCase):
             'libelle': 'Déplacement technicien',
             'prix': 45.0,
             'quantite': 1.0,
+            # Ces tests portent sur la facturation : la prestation a déjà été vérifiée (#409).
+            'verifiee': True,
         }
         base.update(vals)
         return self.env['souscription.refacturation'].create(base)

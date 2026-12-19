@@ -104,11 +104,14 @@ est un brouillon facturable, pas une copie figée d'electricore).
 **Pile « À la main »** :
 Les *Périodes* qui sortent du cas nominal, avec leur **raison** (contrat facturé à la main, aucune
 donnée Enedis, conso incalculable, PDL différent, lissé sans provision, mois en retard dont le contrat a
-changé depuis, échec de la facturation)
+changé depuis, échec de la facturation, **prestation Enedis à vérifier**)
 et quoi faire. Les raisons sont **recalculées**, jamais saisies. Une Période en sort quand la cause
 disparaît, ou quand quelqu'un la **signe** avec une explication ; une raison nouvelle l'y remet, et un
 réglage du contrat qui change ce qu'elle facture annule la signature. Un
-**échec de facturation** garde le message de l'erreur et s'efface à la relance suivante. Elle ne peut pas être
+**échec de facturation** garde le message de l'erreur et s'efface à la relance suivante. Une
+**prestation Enedis** refacturée au-dessus d'un seuil réglable (3 € HT par défaut, montant de la
+ligne) retient la Période jusqu'à ce qu'une signature la marque vérifiée ; une prestation suivante y
+revient. Indemnités et gestes commerciaux ne s'arrêtent jamais. Elle ne peut pas être
 facturée et **ne retient pas** les autres. Chaque contrat du périmètre a sa Période du mois, même
 sans donnée Enedis (qualité *Aucune donnée*).
 On y corrige les quantités (énergie, jours, puissance : les prix restent calculés), ou on écrit

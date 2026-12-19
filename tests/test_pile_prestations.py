@@ -68,3 +68,14 @@ class TestPilePrestations(SouscriptionsTestCase):
         self.env.company.seuil_prestations = 50.0
         self._presta(45.0)
         self.assertFalse(self.periode.a_la_main)
+
+    def test_les_prestations_ne_comptent_qu_une_fois_dans_le_montant_prevu(self):
+        """Elles partent avec la première facture du contrat, pas avec chaque mois en retard."""
+        avril = self.create_test_periode(
+            self.souscription_base, date_debut=date(2024, 4, 1), date_fin=date(2024, 5, 1), energie_base_kwh=280.0
+        )
+        mars_avant, avril_avant = self.periode.montant_prevu, avril.montant_prevu
+        self._presta(2.0)
+        (self.periode | avril).invalidate_recordset(['montant_prevu'])
+        self.assertAlmostEqual(self.periode.montant_prevu, mars_avant + 2.0)
+        self.assertAlmostEqual(avril.montant_prevu, avril_avant)

@@ -433,3 +433,41 @@ class TestRegulariserClotures(SouscriptionsTestCase):
 
         self.assertFalse(cheque.solde)
         self.assertFalse(contrat._periode_cloture().a_la_main)
+
+    def test_un_cheque_valide_apres_la_sortie_rejoint_la_pile(self):
+        """Le client envoie son chèque après être parti : il faut quand même le rembourser."""
+        self._grille_moulin('Grille Clôture Chèque Tardif')
+        contrat, _cheque = self._contrat_sorti_avec_cheque(1.0)  # consommé par la clôture
+        with self._sans_appel_reseau():
+            self._regulariser(self._campagne(date(2024, 2, 1)))
+        self.assertFalse(contrat._periode_cloture().a_la_main)
+
+        tardif = self.env['souscription.cheque_energie'].create(
+            {
+                'numero': 'CHQ-TARDIF',
+                'partner_id': contrat.partner_id.id,
+                'montant': 50.0,
+                'date_expiration': date(2025, 3, 31),
+            }
+        )
+        tardif.action_valider()
+
+        self.assertTrue(contrat._periode_cloture().a_la_main)
+
+    def test_pas_de_remboursement_si_un_nouveau_contrat_attend_sa_rsc(self):
+        """Déménagement : le chèque servira sur le nouveau contrat."""
+        self._grille_moulin('Grille Clôture Déménagement')
+        contrat, _cheque = self._contrat_sorti_avec_cheque(194.0)
+        self.env['souscription.souscription'].create(
+            {
+                'partner_id': contrat.partner_id.id,
+                'pdl': 'PDL_NOUVEAU_LOGEMENT',
+                'puissance_souscrite': '6',
+                'type_tarif': 'base',
+                'date_debut': date(2024, 2, 1),
+            }
+        )
+        with self._sans_appel_reseau():
+            self._regulariser(self._campagne(date(2024, 2, 1)))
+
+        self.assertFalse(contrat._periode_cloture().a_la_main)

@@ -353,25 +353,35 @@ class SouscriptionCampagneFacturation(models.Model):
         campagnes |= self.search([('passage_demande', '=', True)])
         for campagne in campagnes:
             campagne._passer_matin()
+        # Les raisons sont stockées, mais certaines lisent ce qui ne déclenche rien
+        # (seuils, chèques, autres contrats) : on les remet à jour chaque matin.
+        Periode = self.env['souscription.periode']
+        ouvertes = Periode.search([('facture_id', '=', False), ('facture_legacy_ref', '=', False)])
+        resilies = self.env['souscription.souscription'].search([('etat', '=', 'resiliee')])
+        (ouvertes | Periode._periodes_cloture(resilies))._recalculer_raisons()
 
     def _compute_donnees_attendues(self):
-        """Part des Périodes à facturer du mois qui attendent encore leurs données :
-        compteurs communicants incalculables, et Périodes sans aucune donnée (on ne
-        sait pas encore si leur compteur communique). Les Périodes déjà émises ne
-        comptent plus. Au-delà du seuil de la société, le mois attend."""
+        """Part des Périodes du mois qui attendent encore leurs données : compteurs
+        communicants incalculables, et Périodes sans aucune donnée (on ne sait pas
+        encore si leur compteur communique). Les Périodes déjà émises comptent au
+        dénominateur : sinon, après une première facturation, il ne resterait que
+        les cas difficiles et le ratio bloquerait toute relance. Au-delà du seuil
+        de la société, le mois attend."""
         Periode = self.env['souscription.periode']
         for campagne in self:
-            a_facturer = [
+            du_mois = [
                 ('mois', '=', campagne.mois),
                 ('souscription_id', 'in', campagne._souscriptions_facturables().ids),
-                ('facture_id', '=', False),
-                ('facture_legacy_ref', '=', False),
                 '|',
                 ('statut_communication', '=', 'communicante'),
                 ('qualite', '=', 'absente'),
             ]
-            total = Periode.search_count(a_facturer)
-            manquantes = Periode.search_count(a_facturer + [('qualite', 'in', ('incalculable', 'absente'))])
+            total = Periode.search_count(du_mois)
+            manquantes = Periode.search_count(
+                du_mois
+                + [('facture_id', '=', False), ('facture_legacy_ref', '=', False)]
+                + [('qualite', 'in', ('incalculable', 'absente'))]
+            )
             campagne.donnees_attendues = bool(total) and manquantes * 100 > total * self.env.company.seuil_incalculables
 
     def action_rafraichir(self):

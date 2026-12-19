@@ -2,14 +2,14 @@
 tâche de fond, au nom de la personne qui a cliqué.
 
 Deux coutures : le clic (`action_facturer`), qui pose l'intention, et le cron réel
-(`ir_cron_travail_campagne`), joué dans `enter_registry_test_mode()`. Un clic ne
+(`ir_cron_facturer_mois`), joué dans `enter_registry_test_mode()`. Un clic ne
 vaut qu'UNE exécution du job : s'il en fallait une seconde, il faudrait attendre le
 lendemain."""
 
 from datetime import date
 from unittest.mock import patch
 
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError
 from odoo.tests.common import tagged
 from odoo.tools import mute_logger
 from psycopg2 import OperationalError
@@ -28,7 +28,6 @@ class TestCampagneFacturer(SouscriptionsTestCase):
         for souscription, rsc in ((self.souscription_base, 'RSC-FACT-BASE'), (self.souscription_hphc, 'RSC-FACT-HPHC')):
             souscription.with_context(rsc_automatisme=True).ref_situation_contractuelle = rsc
         self.campagne = self.env['souscription.campagne.facturation'].create({'mois': self.MOIS})
-        self.etape = self.campagne._etape('facturer')
 
     def _periode(self, souscription, mois=3, **kwargs):
         return self.create_test_periode(
@@ -39,22 +38,15 @@ class TestCampagneFacturer(SouscriptionsTestCase):
         vals = {'souscription_id': self.souscription_base.id, 'nature': 'geste', 'libelle': 'Geste', 'prix': -5.0}
         return self.env['souscription.refacturation'].create({**vals, **kwargs})
 
-    def _ouvrir_les_portes(self):
-        for code in ('verif_periodes', 'verif_refacturations', 'mot_du_mois'):
-            self.campagne._etape(code).valide = True
-        # Les deux racines en amont : rien à tirer dans ces tests.
-        self.campagne.etape_ids.invalidate_recordset()
-
     def _travailler(self):
         with self.enter_registry_test_mode():
-            self.env.ref('souscriptions_odoo.ir_cron_travail_campagne').method_direct_trigger()
+            self.env.ref('souscriptions_odoo.ir_cron_facturer_mois').method_direct_trigger()
         self.env.invalidate_all()
 
     def _facturer(self):
-        self._ouvrir_les_portes()
         self.campagne.action_facturer()
         self._travailler()
-        self.assertFalse(self.etape.en_cours, 'un clic se termine dans la même exécution du job')
+        self.assertFalse(self.campagne.facturation_en_cours, 'un clic se termine dans la même exécution du job')
 
     def _moulin(self):
         """Contrat sans grille de prix à son régime : impossible à facturer."""
@@ -79,20 +71,11 @@ class TestCampagneFacturer(SouscriptionsTestCase):
 
     # --- Le clic ---
 
-    def test_les_trois_portes_gardent_le_bouton(self):
-        self._periode(self.souscription_base)
-        self._ouvrir_les_portes()
-        self.campagne._etape('mot_du_mois').valide = False
-        with self.assertRaisesRegex(UserError, 'Mot du mois'):
-            self.campagne.action_facturer()
-        self.assertFalse(self.etape.en_cours)
-
     def test_le_clic_rend_la_main_sans_rien_facturer(self):
         periode = self._periode(self.souscription_base)
-        self._ouvrir_les_portes()
-        self.etape.action_executer()
-        self.assertTrue(self.etape.en_cours)
-        self.assertEqual(self.etape.demande_par_id, self.env.user)
+        self.campagne.action_facturer()
+        self.assertTrue(self.campagne.facturation_en_cours)
+        self.assertEqual(self.campagne.facturation_par_id, self.env.user)
         self.assertFalse(periode.facture_id)
 
     def test_sans_droit_de_facturer_le_clic_refuse(self):
@@ -103,10 +86,9 @@ class TestCampagneFacturer(SouscriptionsTestCase):
                 'group_ids': [(4, self.env.ref('souscriptions_odoo.group_souscriptions_user').id)],
             }
         )
-        self._ouvrir_les_portes()
         with self.assertRaises(AccessError):
             self.campagne.with_user(accueil).action_facturer()
-        self.assertFalse(self.etape.en_cours)
+        self.assertFalse(self.campagne.facturation_en_cours)
 
     # --- Le travail de fond ---
 
@@ -124,7 +106,6 @@ class TestCampagneFacturer(SouscriptionsTestCase):
         )
         periode = self._periode(self.souscription_base)
         presta = self._presta()
-        self._ouvrir_les_portes()
         with patch.object(type(self.env['bus.bus']), '_sendone') as bus:
             self.campagne.with_user(facturiste).action_facturer()
             self._travailler()

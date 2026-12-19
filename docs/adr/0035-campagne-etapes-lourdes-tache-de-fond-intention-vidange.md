@@ -179,3 +179,10 @@ progression d'`ir.cron`, l'identité de la personne qui a cliqué. Ce qui change
 
 Un conflit d'accès à la base n'est pas une erreur du contrat : il interrompt le passage, que
 `ir.cron` reprend.
+
+## Amendement (#409) — l'intention vit sur le mois
+
+Sans étapes, l'intention de facturer est posée sur le mois lui-même (`facturation_en_cours`,
+`facturation_par_id`) et vidangée par le cron `ir_cron_facturer_mois`. Le mécanisme ne change pas :
+paquets commités, identité de la personne qui a cliqué, un essai par contrat et par clic. Les
+clôtures ne sont plus une étape : elles se soldent à la fin du même passage.

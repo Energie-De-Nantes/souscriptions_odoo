@@ -1,141 +1,93 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <odoo>
-    <!-- Matrice à prérequis (ADR 0025) : chaque ligne est une étape du DAG,
-         seedée à la création (#156). Pas d'ajout/suppression manuel : le
-         catalogue d'étapes est fixe (create="0" delete="0"). -->
-    <!-- Vue liste partagée des étapes (#374, corrige #344) : une seule
-         définition, référencée nue par les quatre champs etape_<phase>_ids
-         ci-dessous — Odoo pioche cette vue par défaut pour le comodèle, pas
-         besoin de la répéter. -->
-    <record id="view_souscription_campagne_etape_list" model="ir.ui.view">
-        <field name="name">souscription.campagne.etape.list</field>
-        <field name="model">souscription.campagne.etape</field>
-        <field name="arch" type="xml">
-            <!-- decoration-bf, pas « decoration-bold » : seul -bf est un attribut
-                 Odoo valide (le RNG d'une vue liste autonome le refuse ; en
-                 sous-liste inline, #371 l'embarquait sans validation et le gras
-                 était silencieusement ignoré). -->
-            <list editable="bottom" create="0" delete="0"
-                  decoration-muted="fait" decoration-bf="etat_prerequis == 'prete' and not fait">
-                <field name="code" readonly="1"/>
-                <field name="type_etape" column_invisible="1"/>
-                <field name="etat_prerequis" widget="badge"
-                       decoration-success="etat_prerequis == 'prete'"
-                       decoration-warning="etat_prerequis == 'bloquee'"/>
-                <!-- « Bloquée par : X » (#344) : les libellés des prérequis
-                     non faits, plutôt que le badge muet ci-dessus qui suppose
-                     le DAG connu par cœur. Vide pour une étape prête/faite. -->
-                <field name="bloquee_par" invisible="etat_prerequis != 'bloquee'"/>
-                <field name="valide" widget="boolean_toggle" invisible="type_etape != 'porte'"/>
-                <field name="valide_par_id" readonly="1" invisible="not valide"/>
-                <field name="valide_le" readonly="1" invisible="not valide"/>
-                <field name="nb_reste_a_faire"
-                       invisible="type_etape != 'derive' and code != 'preparer_prelevements'"/>
-                <field name="fait" widget="boolean" readonly="1"/>
-                <!-- Étapes dérivées/action (#158) : un seul bouton générique qui
-                     dispatche vers l'action de la Campagne (pull/sync/facturer).
-                     Seules les portes se valident via la case `valide` ci-dessus ;
-                     sync F15 (action) est « faite » dès sa demande (`demande`).
-                     Facturer et régulariser (ADR 0035) : le clic pose l'intention et
-                     rend la main, `en_cours` retombe à la fin du travail. -->
-                <field name="en_cours" widget="boolean" readonly="1" invisible="not en_cours"/>
-                <button name="action_executer" type="object" string="Lancer"
-                        class="btn-link" invisible="type_etape == 'porte'"/>
-                <button name="action_drill_down" type="object" string="Voir" icon="search"/>
-            </list>
-        </field>
-    </record>
-
+    <!-- L'écran du mois (#409) : la barre de compteurs est l'élément fixe. Chaque
+         compteur filtre la liste des Périodes juste en dessous, dans le même écran ;
+         une ligne s'ouvre en pleine page et le fil d'Ariane ramène ici. -->
     <record id="view_souscription_campagne_facturation_form" model="ir.ui.view">
         <field name="name">souscription.campagne.facturation.form</field>
         <field name="model">souscription.campagne.facturation</field>
         <field name="arch" type="xml">
-            <form string="Campagne de facturation">
+            <form string="Mois de facturation">
+                <header>
+                    <button name="action_facturer_mois" type="object" string="Facturer le mois" class="btn-primary"
+                            invisible="facturation_en_cours or donnees_attendues"/>
+                    <button name="action_rafraichir" type="object" string="Rafraîchir maintenant"/>
+                    <button name="action_voir_factures" type="object" string="Factures du mois"/>
+                </header>
                 <sheet>
-                    <!-- Bandeau de stats natif (#301) : stat buttons standard Odoo, pas de
-                         CSS custom. Entonnoir (à tirer/à facturer/à la main/émises) en
-                         buckets EXACTS (#301, _souscriptions_par_bucket) — à ne pas
-                         confondre avec le reste-à-faire CUMULATIF de la matrice des étapes
-                         ci-dessous (#157). Remplace le groupe « Factures du mois ». -->
+                    <field name="currency_id" invisible="1"/>
+                    <field name="filtre" invisible="1"/>
+                    <field name="donnees_attendues" invisible="1"/>
+                    <field name="facturation_en_cours" invisible="1"/>
                     <div class="oe_button_box" name="button_box">
-                        <button class="oe_stat_button" type="object" name="action_drill_down_perimetre" icon="group" icon_class="oi-filled">
-                            <field name="nb_perimetre" widget="statinfo" string="Périmètre"/>
+                        <button class="oe_stat_button" type="object" name="action_filtrer_recues" icon="fa-download">
+                            <div class="o_stat_info">
+                                <span class="o_stat_value"><field name="nb_recues"/> / <field name="nb_perimetre"/></span>
+                                <span class="o_stat_text">Données reçues</span>
+                            </div>
                         </button>
-                        <button class="oe_stat_button" type="object" name="action_drill_down_a_tirer" icon="cloud_download">
-                            <field name="nb_a_tirer" widget="statinfo" string="À tirer"/>
+                        <button class="oe_stat_button" type="object" name="action_filtrer_pretes" icon="fa-check">
+                            <field name="nb_pretes" widget="statinfo" string="Prêtes"/>
                         </button>
-                        <button class="oe_stat_button" type="object" name="action_drill_down_a_facturer" icon="article">
-                            <field name="nb_a_facturer" widget="statinfo" string="À facturer"/>
-                        </button>
-                        <button class="oe_stat_button" type="object" name="action_drill_down_a_la_main" icon="pan_tool">
+                        <button class="oe_stat_button" type="object" name="action_filtrer_a_la_main" icon="fa-hand-paper-o">
                             <field name="nb_a_la_main" widget="statinfo" string="À la main"/>
                         </button>
-                        <button class="oe_stat_button" type="object" name="action_drill_down_emises" icon="check_circle" icon_class="oi-filled">
-                            <field name="nb_emises_bucket" widget="statinfo" string="Émises"/>
+                        <button class="oe_stat_button" type="object" name="action_filtrer_emises" icon="fa-file-text-o">
+                            <field name="nb_emises" widget="statinfo" string="Émises"/>
                         </button>
-                        <button class="oe_stat_button" type="object" name="action_drill_down_a_envoyer" icon="send">
-                            <field name="nb_a_envoyer" widget="statinfo" string="À envoyer"/>
+                        <button class="oe_stat_button" type="object" name="action_filtrer_envoyees" icon="fa-paper-plane">
+                            <field name="nb_envoyees" widget="statinfo" string="Envoyées"/>
                         </button>
-                        <button class="oe_stat_button" type="object" name="action_drill_down_total_emis" icon="euro">
+                        <button class="oe_stat_button" type="object" name="action_filtrer_reglees" icon="fa-money">
+                            <field name="nb_reglees" widget="statinfo" string="Réglées"/>
+                        </button>
+                        <button class="oe_stat_button" type="object" name="action_voir_factures" icon="fa-eur">
                             <div class="o_stat_info">
-                                <span class="o_stat_value">
-                                    <field name="total_emis_ttc" widget="monetary"/>
-                                </span>
+                                <span class="o_stat_value"><field name="total_emis_ttc" widget="monetary"/></span>
                                 <span class="o_stat_text">Total émis TTC</span>
                             </div>
                         </button>
                     </div>
-                    <field name="currency_id" invisible="1"/>
                     <div class="oe_title">
-                        <h1>
-                            <field name="name" readonly="1"/>
-                        </h1>
+                        <h1><field name="name" readonly="1"/></h1>
                     </div>
-                    <!-- Passage du matin (#408) : la panne se voit, avec la dernière réussite. -->
                     <div class="alert alert-info" role="status" invisible="not donnees_attendues">
                         Données pas encore arrivées : trop de compteurs communicants n'ont pas de consommation
                         calculable pour ce mois. La pile attend et la facturation est refusée jusqu'au prochain passage.
                     </div>
-                    <field name="donnees_attendues" invisible="1"/>
                     <div class="alert alert-warning" role="alert" invisible="not passage_erreur">
                         <field name="passage_erreur"/>
                     </div>
+                    <div class="alert alert-secondary" role="status">
+                        <strong>Et maintenant ? </strong><field name="prochaine_etape" class="d-inline"/>
+                    </div>
                     <group>
-                        <field name="mois"/>
-                        <label for="passage_reussi_le"/>
-                        <div class="o_row">
+                        <group>
+                            <field name="mois"/>
+                        </group>
+                        <group>
                             <field name="passage_reussi_le"/>
-                            <button name="action_rafraichir" type="object" string="Rafraîchir maintenant"
-                                    class="btn-link" icon="fa-refresh"/>
-                        </div>
+                        </group>
                     </group>
+                    <separator string="Périodes"/>
+                    <field name="periode_ids" nolabel="1" readonly="1">
+                        <list open_form_view="True" default_order="a_la_main_depuis">
+                            <field name="souscription_id"/>
+                            <field name="partner_id"/>
+                            <field name="mois_annee" optional="hide"/>
+                            <field name="consigne"/>
+                            <field name="alertes" optional="show"/>
+                            <field name="montant_prevu" optional="show"/>
+                            <field name="facture_id" optional="show"/>
+                            <field name="a_la_main_depuis" widget="remaining_days" optional="hide"/>
+                        </list>
+                    </field>
                     <notebook>
-                        <page string="Étapes" name="etapes">
-                            <!-- La vue en phases (#344, PRD #339 — bug de filtrage corrigé en
-                                 #374) : un domain XML posé sur le `<field>` d'un one2many ne
-                                 filtre JAMAIS les lignes affichées (il ne contraint que la
-                                 sélection) — d'où le bug initial où les quatre sections
-                                 montraient toutes les étapes. Le filtre réel vit désormais côté
-                                 Python, un champ etape_<phase>_ids par phase (domain posé dans
-                                 la définition du champ, cf. souscription_campagne.py). Les
-                                 quatre `<field>` ci-dessous sont nus : Odoo pioche la vue liste
-                                 partagée du comodèle (view_souscription_campagne_etape_list,
-                                 définie plus haut) — une seule définition, plus de duplication.
-                                 Plus de poignée de tri (widget="handle") : le catalogue est fixe
-                                 et topologique, laisser glisser les lignes est un mensonge
-                                 d'affichage. -->
-                            <separator string="Tirer"/>
-                            <field name="etape_tirer_ids" create="0" delete="0"/>
-                            <separator string="Vérifier"/>
-                            <field name="etape_verifier_ids" create="0" delete="0"/>
-                            <separator string="Facturer"/>
-                            <field name="etape_facturer_ids" create="0" delete="0"/>
-                            <separator string="Solder"/>
-                            <field name="etape_solder_ids" create="0" delete="0"/>
+                        <!-- Tout l'éditorial du mail de facture (#313, ADR 0034), reporté du mois précédent. -->
+                        <page string="Lettre du mois" name="lettre_mois">
+                            <field name="lettre_mois" widget="html"/>
                         </page>
-                        <!-- Notes dédiées (#159) : pas le chatter (qui ne sait ni flaguer
-                             « à reporter » ni se chaîner d'un mois à l'autre). Les prérequis
-                             repris (surlignés) sont des rappels doux, jamais des portes du DAG. -->
+                        <!-- Notes reportées au mois suivant tant qu'elles ne sont pas traitées (#159). -->
                         <page string="Notes" name="notes">
                             <field name="note_ids">
                                 <list editable="bottom" decoration-info="reprise">
@@ -146,38 +98,49 @@
                                 </list>
                             </field>
                         </page>
-                        <!-- Lettre du mois (#313, ADR 0034) : TOUT l'éditorial du mail de
-                             facture — pré-remplie depuis le mois précédent à la création
-                             (_reporter_lettre_precedente), réécrite ici chaque mois par le·la
-                             Facturiste. Tirée par la Facture via son propre mois
-                             (account.move.lettre_du_mois) — jamais poussée. -->
-                        <page string="Lettre du mois" name="lettre_mois">
-                            <field name="lettre_mois" widget="html"/>
-                        </page>
                     </notebook>
                 </sheet>
-                <!-- Journal de campagne (#366) : `mail.thread` seul (pas
-                     `mail.activity.mixin`) — reçoit le récapitulatif de
-                     chaque fin de passe (les trois pulls, régulariser les
-                     clôtures, la facturation, l'amorçage). Les notes de
-                     campagne (#159, onglet ci-dessus) restent le modèle
-                     dédié pour « à reporter »/chaînage, inchangées. -->
                 <chatter open_attachments="True"/>
             </form>
         </field>
     </record>
 
-    <!-- Liste triée mois décroissant = l'historique (#156). Colonnes
-         enrichies (#301) : l'historique se lit sans ouvrir chaque mois —
-         toutes dérivées, aucun nouveau champ stocké (esprit ADR 0025). -->
+    <record id="view_souscription_facturer_mois_form" model="ir.ui.view">
+        <field name="name">souscription.facturer.mois.form</field>
+        <field name="model">souscription.facturer.mois</field>
+        <field name="arch" type="xml">
+            <form string="Facturer le mois">
+                <field name="campagne_id" invisible="1"/>
+                <field name="currency_id" invisible="1"/>
+                <group>
+                    <field name="nb_pretes"/>
+                    <field name="montant_prevu"/>
+                    <field name="montant_precedent"/>
+                    <field name="nb_a_la_main"/>
+                    <field name="lettre_ecrite"/>
+                </group>
+                <div class="alert alert-warning" role="alert" invisible="lettre_ecrite">
+                    La lettre du mois est vide : les mails partiront sans elle.
+                </div>
+                <p class="text-muted">
+                    Chaque facture est créée, émise et envoyée en une fois, en tâche de fond. Les périodes à la main
+                    attendent : elles partiront à la prochaine relance, une fois traitées.
+                </p>
+                <footer>
+                    <button name="action_confirmer" type="object" string="Facturer" class="btn-primary"/>
+                    <button special="cancel" string="Annuler"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
     <record id="view_souscription_campagne_facturation_list" model="ir.ui.view">
         <field name="name">souscription.campagne.facturation.list</field>
         <field name="model">souscription.campagne.facturation</field>
         <field name="arch" type="xml">
-            <list string="Campagnes de facturation">
+            <list string="Mois de facturation">
                 <field name="name"/>
                 <field name="mois"/>
-                <field name="etapes_faites" string="Étapes faites"/>
                 <field name="nb_factures_emises" string="Factures émises"/>
                 <field name="total_emis_ttc" string="Total TTC"/>
                 <field name="currency_id" column_invisible="1"/>
@@ -186,19 +149,37 @@
     </record>
 
     <record id="action_souscription_campagne_facturation" model="ir.actions.act_window">
-        <field name="name">Campagnes</field>
+        <field name="name">Mois de facturation</field>
         <field name="res_model">souscription.campagne.facturation</field>
         <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Le mois s'ouvre tout seul</p>
+            <p>Chaque matin, le passage du matin ouvre le mois qui vient de s'écouler et tire ses données.</p>
+        </field>
     </record>
 
-    <!-- « Cycle de facturation » = la récurrence / le nom du menu ; chaque
-         enregistrement listé est une Campagne (CONTEXT.md « Campagne de
-         facturation »). Créée par un bouton manuel (le "Nouveau" standard de
-         la liste) — pas de cron. -->
     <menuitem
         id="menu_souscription_campagne_facturation"
-        name="Cycle de facturation"
+        name="Facturer le mois"
         parent="menu_souscription_root"
         action="action_souscription_campagne_facturation"
         sequence="20"/>
+
+    <!-- Prélèvements (#409, ex-#388) : une action sur les factures ouvertes, tous mois
+         confondus, hors du mois. Le module ne crée ni paiement ni fichier : de là, la
+         sélection passe à l'outillage comptable (PRD #183). -->
+    <record id="action_prelevements_a_preparer" model="ir.actions.act_window">
+        <field name="name">Prélèvements à préparer</field>
+        <field name="res_model">account.move</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('is_facture_energie', '=', True), ('move_type', '=', 'out_invoice'),
+            ('state', '=', 'posted'), ('amount_residual', '>', 0), ('mode_paiement', '=', 'prelevement')]</field>
+    </record>
+
+    <menuitem
+        id="menu_prelevements_a_preparer"
+        name="Prélèvements à préparer"
+        parent="menu_souscription_root"
+        action="action_prelevements_a_preparer"
+        sequence="25"/>
 </odoo>

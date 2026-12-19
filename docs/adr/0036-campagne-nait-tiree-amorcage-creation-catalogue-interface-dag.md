@@ -203,3 +203,10 @@ manuel de création reste (ADR 0025) ; ce que la décision 3 d'ADR 0025 n'explic
 tranche : cette création **déclenche** désormais la première passe de l'automate, gardée par l'invariant
 « mois révolu ». L'engagement comptable, lui, reste strictement humain (la frontière ci-dessus) : l'automate
 s'arrête net aux portes.
+
+## Amendement (#408, #409) — le passage du matin remplace l'amorçage
+
+L'amorçage à la création et le catalogue des étapes sont retirés. Le passage du matin (#408) tire
+chaque jour les données du mois révolu, et ouvre le mois s'il manque : le mois naît toujours tiré,
+mais par un rendez-vous quotidien plutôt que par sa création. La frontière tient : la machine tire
+la donnée, l'humain décide d'émettre.

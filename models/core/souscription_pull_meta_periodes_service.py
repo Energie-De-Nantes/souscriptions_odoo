@@ -28,7 +28,7 @@ refusé — ce service n'écrit **jamais** `provision_*`.
 
 Deux scopes partagent cette politique (ADR 0030 conséquences) :
 - `pull(souscriptions, mois)` — scope **facturation** : un mois, crée les
-  Périodes manquantes (méthode-données `_pull_meta_periodes_donnees` de la
+  Périodes manquantes (passage du matin du mois, `_passer_matin` de la
   Campagne, #341) ;
 - `refresh(souscriptions, mois_debut, mois_fin)` — scope **refresh** : plage
   de mois, ne crée jamais de Période (consommé par la Régularisation,

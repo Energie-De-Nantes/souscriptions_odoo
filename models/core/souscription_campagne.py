@@ -86,6 +86,11 @@ class SouscriptionCampagneFacturation(models.Model):
     passage_reussi_le = fields.Datetime(string='Données à jour le', readonly=True, copy=False)
     passage_erreur = fields.Text(string='Dernier passage en échec', readonly=True, copy=False)
 
+    # Relevés M023 (#409) : déposés à la main sur SGE ; le mois dit quand, et où on en est.
+    releves_commandes_le = fields.Date(string='Relevés commandés le', readonly=True, copy=False)
+    releves_commandes_par_id = fields.Many2one('res.users', string='Commandés par', readonly=True, copy=False)
+    releves_consigne = fields.Char(string='Relevés à commander', compute='_compute_releves_consigne')
+
     # Intention de la tâche de fond (ADR 0035) : posée au clic, retombée à la fin.
     facturation_en_cours = fields.Boolean(string='Facturation en cours', readonly=True, copy=False)
     facturation_par_id = fields.Many2one('res.users', string='Facturation demandée par', readonly=True, copy=False)
@@ -379,6 +384,31 @@ class SouscriptionCampagneFacturation(models.Model):
             self.passage_erreur = f'{format_datetime(self.env, fields.Datetime.now())} : {exc}'
             return
         self.write({'passage_reussi_le': fields.Datetime.now(), 'passage_erreur': False})
+
+    # === Relevés à commander (M023) ===
+
+    @api.depends('mois', 'releves_commandes_le')
+    def _compute_releves_consigne(self):
+        aujourd_hui = fields.Date.context_today(self)
+        for campagne in self:
+            des_le = campagne.mois + relativedelta(months=1, day=self.env.company.jour_commande_m023)
+            if campagne.releves_commandes_le:
+                campagne.releves_consigne = _(
+                    'Relevés commandés le %s.', format_date(campagne.releves_commandes_le, locale='fr_FR')
+                )
+            elif aujourd_hui < des_le:
+                campagne.releves_consigne = _(
+                    'Relevés : trop tôt, à commander sur SGE à partir du %s.', format_date(des_le, locale='fr_FR')
+                )
+            else:
+                campagne.releves_consigne = _(
+                    'Relevés à commander : déposer la demande M023 du périmètre sur SGE, puis « Relevés commandés ».'
+                )
+
+    def action_releves_commandes(self):
+        self.write(
+            {'releves_commandes_le': fields.Date.context_today(self), 'releves_commandes_par_id': self.env.user.id}
+        )
 
     # === Facturer le mois (#407, #409) ===
 

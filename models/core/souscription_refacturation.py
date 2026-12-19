@@ -74,6 +74,9 @@ class SouscriptionRefacturation(models.Model):
     # opt-out de la facturation automatique. Tant que coché et non facturée, la
     # prestation reste en file (cf. souscription.periode._facturer).
     en_attente = fields.Boolean(string='En attente', default=False)
+    # Regardée par un humain (signature de la Période qui la porte, #409) : une
+    # prestation au-dessus du seuil ne retient plus la pile.
+    verifiee = fields.Boolean(string='Vérifiée', readonly=True, copy=False)
 
     # État dérivé pour le groupage/les stats de l'écran de vérification (ADR 0012).
     # L'ordre des valeurs pilote l'ordre des groupes. `facture_id` prime : il reste

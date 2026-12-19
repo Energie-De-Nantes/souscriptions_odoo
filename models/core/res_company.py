@@ -31,6 +31,12 @@ class ResCompany(models.Model):
         default=3,
         help='À partir de ce jour du mois suivant, les relevés du mois se commandent sur SGE.',
     )
+    seuil_prestations = fields.Float(
+        string='Seuil des prestations Enedis à vérifier (€ HT)',
+        default=3.0,
+        help='Une prestation Enedis refacturée au-dessus de ce montant retient sa période dans la pile '
+        "jusqu'à vérification. Les indemnités et les gestes commerciaux ne sont jamais retenus.",
+    )
     seuil_incalculables = fields.Float(
         string='Seuil de données manquantes (%)',
         default=5.0,

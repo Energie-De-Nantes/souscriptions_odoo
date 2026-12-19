@@ -46,7 +46,8 @@ le lendemain.
 
 Une période y arrive quand le calcul automatique ne suffit pas : aucune donnée
 d'Enedis, consommation incalculable sur un contrat non lissé, PDL différent,
-lissé sans provision, contrat facturé à la main, réglages changés… Chacune dit
+lissé sans provision, contrat facturé à la main, réglages changés, prestation
+Enedis au-dessus du seuil (3 € HT par défaut) à vérifier… Chacune dit
 quoi faire. On corrige la cause, ou on signe « Vérifié à la main » avec un mot
 d'explication (voir [facture](facture.md)). Les autres périodes n'attendent pas.
 
@@ -94,9 +95,9 @@ compris (voir [encaisser](encaisser.md)).
   erreur.
 
 !!! question "🤖 À valider avec vous"
-    - Les prestations Enedis du mois partent sur facture sans relecture. Un seuil
-      (quelques euros) au-dessus duquel une prestation s'arrête dans la pile
-      vous conviendrait-il ?
+    - Les prestations Enedis sous 3 € HT (mises en service télé-opérées…) partent
+      seules ; au-dessus, elles s'arrêtent dans la pile. Les seuils se règlent
+      dans Paramètres › Souscriptions › Seuils et alertes. Le bon niveau ?
     - La barre de compteurs reste visible tant qu'on est sur l'écran du mois,
       mais pas quand on ouvre une période ou la liste des factures. Ça suffit à
       l'usage, ou la voulez-vous partout ?

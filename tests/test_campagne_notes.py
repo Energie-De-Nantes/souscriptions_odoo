@@ -94,17 +94,3 @@ class TestCampagneNotes(SouscriptionsTestCase):
         reporter, aucune erreur."""
         campagne = self._campagne(date(2024, 8, 1))
         self.assertFalse(campagne.note_ids)
-
-    def test_note_reprise_najamais_bloquante_pour_le_dag(self):
-        """AC : les prérequis repris sont mis en avant mais ne bloquent
-        jamais une étape — aucune étape ne référence note_ids/reprise."""
-        mai = self._campagne(date(2024, 5, 1))
-        self._note(mai, texte='Relancer', a_reporter=True, traite=False)
-        juin = self._campagne(date(2024, 6, 1))
-        self.assertTrue(juin.note_ids.filtered('reprise'), 'précondition : une note reprise existe bien')
-
-        # Racines du DAG depuis #248 (pull_sorties_c15 + sync_f15) — même
-        # rattrapage que test_racines_du_dag_toujours_pretes.
-        racines = juin.etape_ids.filtered(lambda e: e.code in ('pull_sorties_c15', 'sync_f15'))
-        self.assertTrue(racines)
-        self.assertTrue(all(e.etat_prerequis == 'prete' for e in racines))

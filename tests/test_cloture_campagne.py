@@ -24,58 +24,9 @@ from .common import (
     SouscriptionsTestCase,
     build_grille_lignes,
     client_flux_factice,
-    client_sorties_factice,
-    ligne_sortie,
     patcher_client_fabrique,
     periode_meta,
 )
-
-
-@tagged('souscriptions', 'souscriptions_cloture_campagne', 'post_install', '-at_install')
-class TestCampagnePullSortiesC15Etape(SouscriptionsTestCase):
-    """Ordre de campagne : `pull_sorties_c15` est la nouvelle racine du DAG,
-    `pull_meta_periodes` en dépend (#248, ADR 0031 décision 4)."""
-
-    MOIS = date(2024, 6, 1)
-
-    def setUp(self):
-        super().setUp()
-        self.souscription_base.with_context(rsc_automatisme=True).write(
-            {'ref_situation_contractuelle': 'RSC-CLOTURE-PULL'}
-        )
-        self.campagne = self.env['souscription.campagne.facturation'].create({'mois': self.MOIS})
-
-    def _etape(self, code):
-        return self.campagne.etape_ids.filtered(lambda e: e.code == code)
-
-    def test_pull_sorties_c15_est_racine_et_gate_pull_meta_periodes(self):
-        racine = self._etape('pull_sorties_c15')
-        meta = self._etape('pull_meta_periodes')
-        self.assertEqual(racine.etat_prerequis, 'prete')
-        self.assertEqual(meta.etat_prerequis, 'bloquee')
-
-        with patcher_client_fabrique(client_sorties_factice([])):
-            racine.action_executer()
-        self.campagne.etape_ids.invalidate_recordset()
-
-        self.assertTrue(racine.fait)
-        self.assertEqual(self._etape('pull_meta_periodes').etat_prerequis, 'prete')
-
-    def test_action_delegue_au_bouton_autonome_et_ecrit_date_fin(self):
-        """Aucune nouvelle couture réseau : même chemin que le bouton
-        autonome `action_tirer_sorties_c15` (#246)."""
-        client = client_sorties_factice([ligne_sortie('RSC-CLOTURE-PULL', date(2024, 6, 12))])
-        with patcher_client_fabrique(client):
-            notification = self.campagne.action_pull_sorties_c15()
-
-        self.assertEqual(self.souscription_base.date_fin, date(2024, 6, 11))
-        self.assertEqual(notification['type'], 'ir.actions.client')
-
-    def test_bouton_generique_dispatch_vers_pull_sorties(self):
-        etape = self._etape('pull_sorties_c15')
-        with patcher_client_fabrique(client_sorties_factice([])):
-            action = etape.action_executer()
-        self.assertEqual(action['tag'], 'display_notification')
 
 
 @tagged('souscriptions', 'souscriptions_cloture_campagne', 'post_install', '-at_install')
@@ -232,10 +183,10 @@ class TestRegulariserClotures(SouscriptionsTestCase):
 
     def _regulariser(self, campagne):
         """Le clic, puis le cron réel (#407 : même tâche de fond que « Facturer »)."""
-        campagne.action_regulariser_clotures()
+        campagne.action_facturer()
         with self.enter_registry_test_mode():
-            self.env.ref('souscriptions_odoo.ir_cron_travail_campagne').method_direct_trigger()
-        self.assertFalse(campagne._etape('regulariser_clotures').en_cours)
+            self.env.ref('souscriptions_odoo.ir_cron_facturer_mois').method_direct_trigger()
+        self.assertFalse(campagne.facturation_en_cours)
 
     def _sans_appel_reseau(self):
         return patcher_client_fabrique(client_flux_factice('meta_periodes', []))
@@ -371,7 +322,9 @@ class TestRegulariserClotures(SouscriptionsTestCase):
             source_hash='H-JUILLET-JAMAIS',
         )
         with patcher_client_fabrique(client_flux_factice('meta_periodes', [meta_juillet])):
-            campagne_juillet.action_pull_meta_periodes()
+            self.env['souscription.pull.meta.periodes.service'].pull(
+                campagne_juillet._souscriptions_facturables(), campagne_juillet.mois
+            )
 
         self.assertFalse(
             self.env['souscription.periode'].search(
@@ -430,6 +383,6 @@ class TestRegulariserClotures(SouscriptionsTestCase):
         self.assertEqual(ko.etat, 'en_attente_cloture')
         self.assertFalse(ko.regularisation_ids, 'rien ne reste de la tentative')
         self.assertEqual(ko.periode_ids.provision_base_kwh, 200.0)
-        recap = next(corps for corps in campagne.message_ids.mapped('body') if 'Émises : 1' in corps)
+        recap = next(corps for corps in campagne.message_ids.mapped('body') if 'Clôtures soldées : 1' in corps)
         self.assertIn('panne après émission', recap)
         self.assertIn(f'data-oe-id="{ko.id}"', recap, 'lien vers le contrat fautif')

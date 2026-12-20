@@ -71,6 +71,9 @@ class SouscriptionCampagneFacturation(models.Model):
         string='Total émis TTC', compute='_compute_compteurs', currency_field='currency_id'
     )
     et_maintenant = fields.Text(string='Et maintenant ?', compute='_compute_compteurs')
+    nb_points_sans_contrat = fields.Integer(
+        string='Points sans contrat', compute='_compute_compteurs', help='À classer, ou contrat manquant.'
+    )
 
     # ponytail: filtre partagé par tous ceux qui ouvrent ce mois ; par personne
     # (contexte) si deux facturistes travaillent le même mois en même temps.
@@ -273,6 +276,9 @@ class SouscriptionCampagneFacturation(models.Model):
             factures = periodes.facture_id.filtered(lambda f: f.state == 'posted')
             campagne.nb_factures_emises = len(factures)
             campagne.total_emis_ttc = sum(factures.mapped('amount_total_signed'))  # un avoir (#419) se déduit
+            campagne.nb_points_sans_contrat = self.env['souscription.point.sans.contrat'].search_count(
+                [('classement', 'in', ('a_classer', 'contrat_manquant'))]
+            )
             campagne.et_maintenant = campagne._et_maintenant()
 
     def _et_maintenant(self):
@@ -329,6 +335,9 @@ class SouscriptionCampagneFacturation(models.Model):
 
     def action_filtrer_reglees(self):
         self._filtrer('reglee')
+
+    def action_voir_points_sans_contrat(self):
+        return self.env['ir.actions.act_window']._for_xml_id('souscriptions_odoo.action_points_sans_contrat')
 
     def action_voir_factures(self):
         self.ensure_one()

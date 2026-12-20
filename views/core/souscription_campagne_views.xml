@@ -41,6 +41,10 @@
                         <button class="oe_stat_button" type="object" name="action_filtrer_reglees" icon="fa-money">
                             <field name="nb_reglees" widget="statinfo" string="Réglées"/>
                         </button>
+                        <button class="oe_stat_button" type="object" name="action_voir_points_sans_contrat"
+                                icon="fa-question-circle" invisible="not nb_points_sans_contrat">
+                            <field name="nb_points_sans_contrat" widget="statinfo" string="Sans contrat"/>
+                        </button>
                         <button class="oe_stat_button" type="object" name="action_voir_factures" icon="fa-eur">
                             <div class="o_stat_info">
                                 <span class="o_stat_value"><field name="total_emis_ttc" widget="monetary"/></span>

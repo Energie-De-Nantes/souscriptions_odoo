@@ -17,6 +17,9 @@ class ResConfigSettings(models.TransientModel):
     seuil_incalculables = fields.Float(related='company_id.seuil_incalculables', readonly=False)
     seuil_prestations = fields.Float(related='company_id.seuil_prestations', readonly=False)
     jour_commande_m023 = fields.Integer(related='company_id.jour_commande_m023', readonly=False)
+    perimetre_partage = fields.Boolean(related='company_id.perimetre_partage', readonly=False)
+    prefixes_ref_demandeur = fields.Char(related='company_id.prefixes_ref_demandeur', readonly=False)
+    departements = fields.Char(related='company_id.departements', readonly=False)
 
     journal_monnaie_locale_id = fields.Many2one(
         'account.journal',

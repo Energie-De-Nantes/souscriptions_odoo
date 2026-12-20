@@ -24,6 +24,20 @@
                             <field name="jour_commande_m023"/>
                         </setting>
                     </block>
+                    <block title="Points sans contrat" id="souscriptions_points_sans_contrat">
+                        <setting id="perimetre_partage"
+                                 help="Le périmètre electricore porte aussi les points d'autres entités.">
+                            <field name="perimetre_partage"/>
+                        </setting>
+                        <setting id="prefixes_ref_demandeur" invisible="not perimetre_partage"
+                                 help="Une référence demandeur qui commence ainsi propose « à nous ».">
+                            <field name="prefixes_ref_demandeur"/>
+                        </setting>
+                        <setting id="departements" invisible="not perimetre_partage"
+                                 help="Un point hors de ces départements est proposé « autre entité ».">
+                            <field name="departements"/>
+                        </setting>
+                    </block>
                     <block title="Encaissement" id="souscriptions_encaissement">
                         <setting id="journal_monnaie_locale"
                                  help="Journal bancaire dédié à la monnaie locale (Moneko), cible de l'encaissement une-clic (ADR 0033).">

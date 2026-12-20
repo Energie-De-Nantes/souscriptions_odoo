@@ -26,6 +26,20 @@ class ResCompany(models.Model):
 
     _inherit = 'res.company'
 
+    perimetre_partage = fields.Boolean(
+        string="Périmètre partagé avec d'autres entités",
+        default=True,
+        help="Le périmètre electricore porte aussi les points d'autres entités. Sinon, tout point sans contrat "
+        'est un contrat manquant.',
+    )
+    prefixes_ref_demandeur = fields.Char(
+        string="Préfixes de référence demandeur de l'entité",
+        help='Séparés par des virgules. Un point dont la référence demandeur commence ainsi est proposé « à nous ».',
+    )
+    departements = fields.Char(
+        string="Départements de l'entité",
+        help='Séparés par des virgules (ex. 44, 85). Un point hors de ces départements est proposé « autre entité ».',
+    )
     jour_commande_m023 = fields.Integer(
         string='Jour de commande des relevés (M023)',
         default=3,

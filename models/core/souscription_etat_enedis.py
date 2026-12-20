@@ -30,12 +30,12 @@ class SouscriptionEtatEnedis(models.Model):
     def _recopier_etat_enedis(self):
         """Un seul appel pour toutes nos RSC : electricore en déduit aussi les points
         sans contrat, un lot partiel les fausserait."""
+        # Même sans contrat : sur un périmètre neuf, chaque point en service est à ranger.
         contrats = self.search([('ref_situation_contractuelle', '!=', False), ('etat', '!=', 'resiliee')])
-        if not contrats:
-            return
         par_rsc = {c.ref_situation_contractuelle: c for c in contrats}
         with traduire_exceptions_electricore():
             etat = self.env['souscription.electricore.client'].client().etat_enedis(list(par_rsc))
+        self.env['souscription.point.sans.contrat']._synchroniser(etat.points_sans_contrat)
         for ligne in etat.contrats:
             contrat = par_rsc.get(ligne.ref_situation_contractuelle)
             if not (contrat and ligne.connue):

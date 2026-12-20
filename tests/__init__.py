@@ -43,6 +43,7 @@ from . import (
     test_periode_snapshot,
     test_periode_suit_contrat,
     test_pile_prestations,
+    test_points_sans_contrat,
     test_poll_affaires_enedis,
     test_portal,
     test_pull_meta_periodes,

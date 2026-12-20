@@ -32,6 +32,11 @@ RAISONS = {
         'Consommation incalculable',
         "Un index manque au début ou à la fin du mois. Attendre le relevé, ou saisir une estimation de l'énergie.",
     ),
+    'ventilation': (
+        'Heures pleines / creuses incomplètes',
+        "Le compteur n'a compté qu'en Base une partie du mois : seule l'énergie Base est entière. Saisir des "
+        'énergies HP et HC estimées, ou écrire les lignes à la main.',
+    ),
     'pdl': (
         'PDL différent chez Enedis',
         "La RSC du contrat désigne un autre point de livraison : corriger l'un ou l'autre avant de facturer.",
@@ -86,6 +91,18 @@ class SouscriptionPeriodePile(models.Model):
     qualite = fields.Selection(selection_add=[('absente', 'Aucune donnée')])
     pdl_enedis = fields.Char(string='PDL chez Enedis', readonly=True)
     signalements = fields.Json(string='Signalements electricore', readonly=True, copy=False)
+    formule_enedis = fields.Selection(
+        [('base', 'Base'), ('hphc', 'Heures Pleines / Heures Creuses')],
+        string='Formule du mois (Enedis)',
+        readonly=True,
+        help='Formule fournisseur du premier jour de la période, donnée par Enedis : elle prime sur le contrat.',
+    )
+    changement_formule = fields.Char(string='Changement de formule dans le mois', readonly=True)
+    ventilation_incomplete = fields.Boolean(
+        string='HP/HC incomplètes',
+        readonly=True,
+        help="Le compteur n'a compté qu'en Base une partie du mois : seule l'énergie Base est entière.",
+    )
 
     lignes_a_la_main = fields.Boolean(
         string='Écrire les lignes à la main',
@@ -174,9 +191,9 @@ class SouscriptionPeriodePile(models.Model):
         if self.lignes_a_la_main or not self.souscription_id:
             return []
         reglages = self.souscription_id._reglages_periode()
-        # Ce qu'Enedis donne au contrat n'est pas un réglage daté : la Période garde le sien.
+        # Ce qu'Enedis donne n'est pas un réglage daté : la Période garde le sien.
         enedis = {
-            'type_tarif_periode': self.souscription_id.enedis_formule,
+            'type_tarif_periode': self.souscription_id.enedis_formule or self.formule_enedis,
             'puissance_souscrite_periode': self.souscription_id.enedis_puissance,
         }
         return [
@@ -201,6 +218,10 @@ class SouscriptionPeriodePile(models.Model):
             if periode._est_facturee_emise():
                 continue
             suivis = [champ for champ in changes if periode[champ] == avant[champ]]
+            if periode.formule_enedis and 'type_tarif_periode' in changes:
+                # La formule du mois vient d'Enedis : ni elle, ni ce qui en dépend (cadrans, provisions).
+                bloques = {'type_tarif_periode', 'config_cadrans', *PROVISIONS}
+                suivis = [champ for champ in suivis if champ not in bloques]
             if periode.ligne_ids and 'lignes_a_la_main' in suivis:
                 suivis.remove('lignes_a_la_main')
             en_retard = periode._est_en_retard()
@@ -230,6 +251,8 @@ class SouscriptionPeriodePile(models.Model):
                 continue
             reglages = periode.souscription_id._reglages_periode()
             vals = {champ: reglages[champ] for champ in REGLAGES_DATES}
+            if periode.formule_enedis:
+                vals.pop('type_tarif_periode')  # la formule du mois vient d'Enedis
             if {'type_tarif_periode', 'lisse_periode'} & set(ecarts):
                 # L'ancienne provision ne vaut plus : autres cadrans, ou plus de lissage.
                 vals.update({champ: reglages[champ] for champ in PROVISIONS})
@@ -263,6 +286,7 @@ class SouscriptionPeriodePile(models.Model):
             # Le relevé manquant rend l'énergie incalculable : même règle.
             'borne': au_reel and 'borne' in self._raisons_signalees(),
             'incalculable': self.qualite == 'incalculable' and au_reel,
+            'ventilation': au_reel and self.type_tarif_periode == 'hphc' and self.ventilation_incomplete,
             'pdl': self.pdl_enedis and self.pdl_enedis != souscription.pdl,
             # Sur les cadrans facturés : une provision Base ne couvre pas un tarif HP/HC.
             'provision': not au_reel
@@ -363,6 +387,8 @@ class SouscriptionPeriodePile(models.Model):
     # matin les recalcule chaque jour, et la validation d'un chèque tout de suite.
     @api.depends(
         'signalements',
+        'formule_enedis',
+        'ventilation_incomplete',
         'echec_facturation',
         'qualite',
         'pdl_enedis',
@@ -430,6 +456,7 @@ class SouscriptionPeriodePile(models.Model):
 
     @api.depends(
         'signalements',
+        'changement_formule',
         'qualite',
         'has_changement',
         'puissance_moyenne_kva',
@@ -451,6 +478,10 @@ class SouscriptionPeriodePile(models.Model):
                 alertes.append(f'puissance {periode.puissance_moyenne_kva:g} kVA chez Enedis')
             if periode.reglages_repris:
                 alertes.append(f'contrat changé après la création du mois : {periode.reglages_repris}')
+            if periode.changement_formule:
+                alertes.append(
+                    f'formule changée dans le mois : {periode.changement_formule}, le mois reste à la formule du 1er'
+                )
             inconnus = {s.get('code') for s in periode.signalements or []} - set(SIGNALEMENTS_RAISONS)
             alertes += [f'signalement electricore : {code}' for code in sorted(inconnus)]
             periode.alertes = ', '.join(alertes)

@@ -9,7 +9,7 @@ avec une nouvelle RSC et repose la question. Rien de propre à une entité n'est
 """
 
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 
 CLASSEMENTS = [
     ('a_classer', 'À classer'),
@@ -47,12 +47,13 @@ class SouscriptionPointSansContrat(models.Model):
         par_rsc = {p.ref_situation_contractuelle: p for p in tous}
         vus = self.browse()
         for point in points:
+            # `or False` : un vide vaut False côté Odoo, None côté client — sans ça, réécrit chaque matin.
             vals = {
-                'pdl': point.pdl,
-                'date_entree': point.date_entree,
-                'evenement_entree': point.evenement_entree,
-                'ref_demandeur': point.ref_demandeur,
-                'code_postal': point.code_postal,
+                'pdl': point.pdl or False,
+                'date_entree': point.date_entree or False,
+                'evenement_entree': point.evenement_entree or False,
+                'ref_demandeur': point.ref_demandeur or False,
+                'code_postal': point.code_postal or False,
                 'active': True,
             }
             existant = par_rsc.get(point.ref_situation_contractuelle)
@@ -66,38 +67,57 @@ class SouscriptionPointSansContrat(models.Model):
         (tous.filtered('active') - vus).write({'active': False})
         vus.filtered(lambda p: p.classement == 'a_classer')._proposer()
 
+    @staticmethod
+    def _departement(code_postal):
+        """Département d'un code postal : 3 chiffres outre-mer, « 20 » pour la Corse."""
+        code_postal = (code_postal or '').strip()
+        return code_postal[:3] if code_postal[:2] in ('97', '98') else code_postal[:2]
+
     def _proposer(self):
         societe = self.env.company
         # Saisies libres chez Enedis : « EDN-1 », « edn 1 »… la casse ne compte pas.
         prefixes = [p.strip().upper() for p in (societe.prefixes_ref_demandeur or '').split(',') if p.strip()]
-        departements = {d.strip() for d in (societe.departements or '').split(',') if d.strip()}
+        departements = {d.strip().upper() for d in (societe.departements or '').split(',') if d.strip()}
+        departements = {'20' if d in ('2A', '2B') else d for d in departements}
+        # Une requête pour tous les PDL, archivés compris : un contrat ayant déjà existé ici.
         Souscription = self.env['souscription.souscription'].with_context(active_test=False)
+        connus = set(Souscription.search([('pdl', 'in', [p.pdl for p in self if p.pdl])]).mapped('pdl'))
         for point in self:
             if not societe.perimetre_partage:
-                point.write({'proposition': 'contrat_manquant', 'indices': _('seule entité du périmètre')})
-                continue
-            votes = {}
-            if point.pdl and Souscription.search_count([('pdl', '=', point.pdl)]):
-                votes[_('un contrat a déjà existé sur ce PDL')] = 'contrat_manquant'
-            if point.ref_demandeur and any(point.ref_demandeur.strip().upper().startswith(p) for p in prefixes):
-                votes[_("référence demandeur de l'entité")] = 'contrat_manquant'
-            if departements and point.code_postal and point.code_postal[:2] not in departements:
-                votes[_("hors des départements de l'entité")] = 'autre_entite'
-            # Des indices qui se contredisent : un humain tranche.
-            propositions = set(votes.values())
-            point.write(
-                {
+                vals = {'proposition': 'contrat_manquant', 'indices': _('seule entité du périmètre')}
+            else:
+                votes = {}
+                if point.pdl in connus:
+                    votes[_('un contrat a déjà existé sur ce PDL')] = 'contrat_manquant'
+                ref = (point.ref_demandeur or '').strip().upper()
+                if ref and any(ref.startswith(p) for p in prefixes):
+                    votes[_("référence demandeur de l'entité")] = 'contrat_manquant'
+                if departements and point.code_postal and self._departement(point.code_postal) not in departements:
+                    votes[_("hors des départements de l'entité")] = 'autre_entite'
+                # Des indices qui se contredisent : un humain tranche.
+                propositions = set(votes.values())
+                vals = {
                     'proposition': propositions.pop() if len(propositions) == 1 else False,
                     'indices': ', '.join(votes) or False,
                 }
-            )
+            changes = {champ: valeur for champ, valeur in vals.items() if point[champ] != valeur}
+            if changes:
+                point.write(changes)
+
+    @api.constrains('classement', 'explication')
+    def _check_explication(self):
+        for point in self:
+            if point.classement == 'sans_contrat' and not (point.explication or '').strip():
+                raise ValidationError(_('« À nous, sans contrat » : expliquez pourquoi (%s).', point.pdl))
 
     def _classer(self, classement):
         self.write({'classement': classement})
 
     def action_accepter_proposition(self):
-        for proposition in {p.proposition for p in self if p.proposition}:
-            self.filtered(lambda p, prop=proposition: p.proposition == prop)._classer(proposition)
+        """Seulement les points encore à classer : un classement fait à la main ne se réécrit pas."""
+        a_classer = self.filtered(lambda p: p.classement == 'a_classer' and p.proposition)
+        for proposition in set(a_classer.mapped('proposition')):
+            a_classer.filtered(lambda p, prop=proposition: p.proposition == prop)._classer(proposition)
 
     def action_classer_contrat_manquant(self):
         self._classer('contrat_manquant')

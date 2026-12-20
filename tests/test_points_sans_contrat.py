@@ -6,7 +6,8 @@ from datetime import date
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from odoo.exceptions import UserError
+from odoo.addons.souscriptions_odoo.models.core.electricore_client_fabrique import IngestionEnCours
+from odoo.exceptions import UserError, ValidationError
 from odoo.tests.common import tagged
 
 from .common import SouscriptionsTestCase, patcher_client_fabrique
@@ -28,7 +29,7 @@ class TestPointsSansContrat(SouscriptionsTestCase):
     def setUp(self):
         super().setUp()
         self.souscription_base.with_context(rsc_automatisme=True).ref_situation_contractuelle = 'RSC-A-NOUS'
-        self.env.company.write({'perimetre_partage': True, 'prefixes_ref_demandeur': 'EDN-', 'departements': '44, 85'})
+        self.env.company.write({'perimetre_partage': True, 'prefixes_ref_demandeur': 'XYZ-', 'departements': '44, 85'})
         self.Point = self.env['souscription.point.sans.contrat'].with_context(active_test=False)
 
     def _synchroniser(self, *points):
@@ -55,11 +56,11 @@ class TestPointsSansContrat(SouscriptionsTestCase):
         self.assertEqual(point.proposition, 'contrat_manquant')
 
     def test_une_reference_demandeur_de_l_entite_propose_a_nous(self):
-        point = self._synchroniser(_point('RSC-1', ref_demandeur='EDN-2026-118'))
+        point = self._synchroniser(_point('RSC-1', ref_demandeur='XYZ-2026-118'))
         self.assertEqual(point.proposition, 'contrat_manquant')
 
     def test_la_casse_de_la_reference_ne_compte_pas(self):
-        point = self._synchroniser(_point('RSC-1', ref_demandeur=' edn-2026-118'))
+        point = self._synchroniser(_point('RSC-1', ref_demandeur=' xyz-2026-118'))
         self.assertEqual(point.proposition, 'contrat_manquant')
 
     def test_un_code_postal_hors_departements_propose_une_autre_entite(self):
@@ -67,7 +68,7 @@ class TestPointsSansContrat(SouscriptionsTestCase):
         self.assertEqual(point.proposition, 'autre_entite')
 
     def test_des_indices_contradictoires_laissent_a_classer(self):
-        point = self._synchroniser(_point('RSC-1', ref_demandeur='EDN-1', code_postal='75011'))
+        point = self._synchroniser(_point('RSC-1', ref_demandeur='XYZ-1', code_postal='75011'))
         self.assertFalse(point.proposition)
 
     def test_on_confirme_par_groupes_entiers(self):
@@ -96,7 +97,43 @@ class TestPointsSansContrat(SouscriptionsTestCase):
         self.assertEqual(point.proposition, 'contrat_manquant')
 
     def test_le_mois_compte_ce_qui_reste_a_ranger(self):
-        point = self._synchroniser(_point('RSC-1', ref_demandeur='EDN-1'), _point('RSC-2', code_postal='75011'))
+        point = self._synchroniser(_point('RSC-1', ref_demandeur='XYZ-1'), _point('RSC-2', code_postal='75011'))
         point.filtered(lambda p: p.ref_situation_contractuelle == 'RSC-2').action_accepter_proposition()
         campagne = self.env['souscription.campagne.facturation'].create({'mois': date(2024, 3, 1)})
         self.assertEqual(campagne.nb_points_sans_contrat, 1)
+
+    def test_accepter_ne_touche_pas_un_classement_fait_a_la_main(self):
+        points = self._synchroniser(_point('RSC-1', code_postal='75011'), _point('RSC-2', code_postal='13001'))
+        a_la_main = points.filtered(lambda p: p.ref_situation_contractuelle == 'RSC-1')
+        a_la_main.action_classer_contrat_manquant()
+        points.action_accepter_proposition()
+        self.assertEqual(a_la_main.classement, 'contrat_manquant')
+
+    def test_sans_aucun_contrat_les_points_arrivent_quand_meme(self):
+        self.souscription_base.with_context(rsc_automatisme=True).ref_situation_contractuelle = False
+        self.assertEqual(len(self._synchroniser(_point('RSC-1'))), 1)
+
+    def test_un_point_qui_revient_retrouve_son_classement(self):
+        point = self._synchroniser(_point('RSC-1', code_postal='75011'))
+        point.action_accepter_proposition()
+        self._synchroniser()
+        point = self._synchroniser(_point('RSC-1', code_postal='75011'))
+        self.assertEqual((point.active, point.classement), (True, 'autre_entite'))
+
+    def test_une_panne_ne_change_pas_la_liste(self):
+        self._synchroniser(_point('RSC-1'))
+        client = MagicMock()
+        client.etat_enedis.side_effect = IngestionEnCours('verrou')
+        with patcher_client_fabrique(client), self.assertRaises(UserError):
+            self.env['souscription.souscription']._recopier_etat_enedis()
+        self.assertTrue(self.Point.search([]).active)
+
+    def test_sans_contrat_exige_une_explication_meme_hors_ecran(self):
+        point = self._synchroniser(_point('RSC-1'))
+        with self.assertRaises(ValidationError):
+            point.classement = 'sans_contrat'
+
+    def test_les_departements_d_outre_mer_et_de_corse_se_comparent(self):
+        self.env.company.departements = '2A, 974'
+        points = self._synchroniser(_point('RSC-1', code_postal='20000'), _point('RSC-2', code_postal='97400'))
+        self.assertEqual(set(points.mapped('proposition')), {False})

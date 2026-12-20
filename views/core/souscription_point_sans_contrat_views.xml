@@ -40,6 +40,7 @@
                 <filter name="a_traiter" string="À traiter"
                         domain="[('classement', 'in', ('a_classer', 'contrat_manquant'))]"/>
                 <filter name="a_classer" string="À classer" domain="[('classement', '=', 'a_classer')]"/>
+                <filter name="archives" string="Plus sans contrat" domain="[('active', '=', False)]"/>
                 <group>
                     <filter name="par_proposition" string="Proposition" context="{'group_by': 'proposition'}"/>
                     <filter name="par_classement" string="Classement" context="{'group_by': 'classement'}"/>

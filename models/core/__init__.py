@@ -18,6 +18,7 @@ from . import (
     souscription_periode,
     souscription_periode_ligne,
     souscription_periode_pile,
+    souscription_point_sans_contrat,
     souscription_produit,
     souscription_pull_meta_periodes_service,
     souscription_refacturation,

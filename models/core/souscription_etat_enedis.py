@@ -36,6 +36,7 @@ class SouscriptionEtatEnedis(models.Model):
         par_rsc = {c.ref_situation_contractuelle: c for c in contrats}
         with traduire_exceptions_electricore():
             etat = self.env['souscription.electricore.client'].client().etat_enedis(list(par_rsc))
+        self.env['souscription.point.sans.contrat']._synchroniser(etat.points_sans_contrat)
         for ligne in etat.contrats:
             contrat = par_rsc.get(ligne.ref_situation_contractuelle)
             if not (contrat and ligne.connue):

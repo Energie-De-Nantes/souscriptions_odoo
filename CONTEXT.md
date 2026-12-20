@@ -110,6 +110,14 @@ propre tirage (sorties C15). La recopie ne touche que le contrat : la **formule 
 vient de sa méta-période (celle du premier jour) et prime sur le contrat ; un changement en cours de mois
 laisse le mois à la formule du 1er, avec une alerte.
 
+**Point sans contrat** :
+Un point en service dans le périmètre electricore qu'aucun de nos contrats ne cite (#416). Il se range
+**une fois par RSC** — *à classer*, *à nous, contrat manquant* (alerte jusqu'à ce que le contrat existe),
+*à nous, sans contrat* (avec une explication), *à une autre entité* — et le classement s'en souvient.
+Des indices proposent (ancien contrat sur le PDL, préfixe de référence demandeur, département de
+l'entité, réglages de la société) ; des indices contradictoires laissent *à classer* ; un humain confirme
+par groupes. Un nouvel occupant arrive avec une nouvelle RSC : la question se repose.
+
 **Pile « À la main »** :
 Les *Périodes* qui sortent du cas nominal, avec leur **raison** (contrat facturé à la main, aucune
 donnée Enedis, conso incalculable, PDL différent, lissé sans provision, mois en retard dont le contrat a

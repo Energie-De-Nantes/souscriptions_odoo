@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <!-- Points sans contrat (#416) : on range par groupes entiers, depuis la liste
+         groupée par proposition. -->
+    <record id="view_point_sans_contrat_list" model="ir.ui.view">
+        <field name="name">souscription.point.sans.contrat.list</field>
+        <field name="model">souscription.point.sans.contrat</field>
+        <field name="arch" type="xml">
+            <list string="Points sans contrat" create="0" editable="bottom">
+                <header>
+                    <button name="action_accepter_proposition" type="object" string="Accepter la proposition"
+                            class="btn-primary"/>
+                    <button name="action_classer_contrat_manquant" type="object" string="À nous, contrat manquant"/>
+                    <button name="action_classer_sans_contrat" type="object" string="À nous, sans contrat"/>
+                    <button name="action_classer_autre_entite" type="object" string="Autre entité"/>
+                    <button name="action_reclasser" type="object" string="À reclasser"/>
+                </header>
+                <field name="ref_situation_contractuelle"/>
+                <field name="pdl"/>
+                <field name="date_entree"/>
+                <field name="evenement_entree" optional="hide"/>
+                <field name="ref_demandeur"/>
+                <field name="code_postal"/>
+                <field name="classement" decoration-warning="classement in ('a_classer', 'contrat_manquant')"/>
+                <field name="proposition"/>
+                <field name="indices" optional="show"/>
+                <field name="explication"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_point_sans_contrat_search" model="ir.ui.view">
+        <field name="name">souscription.point.sans.contrat.search</field>
+        <field name="model">souscription.point.sans.contrat</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="pdl"/>
+                <field name="ref_situation_contractuelle"/>
+                <field name="ref_demandeur"/>
+                <filter name="a_traiter" string="À traiter"
+                        domain="[('classement', 'in', ('a_classer', 'contrat_manquant'))]"/>
+                <filter name="a_classer" string="À classer" domain="[('classement', '=', 'a_classer')]"/>
+                <group>
+                    <filter name="par_proposition" string="Proposition" context="{'group_by': 'proposition'}"/>
+                    <filter name="par_classement" string="Classement" context="{'group_by': 'classement'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_points_sans_contrat" model="ir.actions.act_window">
+        <field name="name">Points sans contrat</field>
+        <field name="res_model">souscription.point.sans.contrat</field>
+        <field name="view_mode">list</field>
+        <field name="search_view_id" ref="view_point_sans_contrat_search"/>
+        <field name="context">{'search_default_a_traiter': 1, 'search_default_par_proposition': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Tout point en service a son contrat</p>
+            <p>Chaque matin, les points en service qu'aucun contrat ne cite arrivent ici, avec une proposition.</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_points_sans_contrat" name="Points sans contrat" parent="menu_souscription_root"
+              action="action_points_sans_contrat" sequence="27"/>
+</odoo>

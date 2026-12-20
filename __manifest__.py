@@ -1,6 +1,6 @@
 {
     'name': 'Souscriptions Électricité',
-    'version': '20.0.1.35.0',
+    'version': '20.0.1.36.0',
     'depends': ['base', 'mail', 'contacts', 'account', 'portal'],
     'author': 'Virgile Daugé',
     'category': 'Energy',
@@ -72,6 +72,7 @@ models/core/electricore_client_fabrique.py et ne lève qu'à l'appel du pull.
         'views/core/souscription_refacturation_views.xml',
         'views/core/souscription_regularisation_views.xml',
         'views/core/souscription_campagne_views.xml',
+        'views/core/souscription_point_sans_contrat_views.xml',
         'views/core/souscription_cheque_energie_views.xml',
         'views/core/account_move_views.xml',
         'views/core/res_config_settings_views.xml',
